@@ -53,7 +53,8 @@ type fmtCard struct {
 	Is3DS  bool     `json:"is3ds"`
 	OK     bool     `json:"ok"`
 	Why    string   `json:"why"`
-	Clean  bool     `json:"clean"`
+	Clean  bool     `json:"clean"` // falsch eingeteilt, wird beim Formatieren ganz neu eingeteilt
+	Also   []string `json:"also"`  // weitere Laufwerksbuchstaben auf derselben Karte
 	Sig    string   `json:"sig"`
 
 	Mark          bool `json:"mark"` // in der Partitionstabelle als FAT32 eingetragen
@@ -468,7 +469,7 @@ func serve() (string, error) {
 		if b, err := os.ReadFile(stateFile); err == nil {
 			json.Unmarshal(b, &state)
 		}
-		boot, _ := json.Marshal(map[string]any{"key": key, "state": state, "own": ownCard(), "lang": langCode()})
+		boot, _ := json.Marshal(map[string]any{"key": key, "state": state, "own": ownCard(), "lang": langCode(), "version": appVersion})
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")

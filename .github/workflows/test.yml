@@ -1,7 +1,7 @@
 name: Test
 on:
   push:
-    branches: [main]
+    branches: [main, test]
   pull_request:
 permissions:
   contents: read
@@ -23,10 +23,21 @@ jobs:
           git diff --exit-code web
       - run: go vet ./...
       - run: GOOS=windows go vet .
-      - run: sudo apt-get install -y mtools dosfstools && go test ./...
+      - run: sudo apt-get install -y mtools dosfstools fdisk && go test ./...
       - name: Windows-Programm bauen
         run: bash bauen.sh
       - uses: actions/upload-artifact@v4
         with:
           name: S3PL
           path: S3PL.exe
+  # Formatieren und Neueinteilen auf echtem Windows, mit einer virtuellen Festplatte als Karte
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -v -count=1 -run TestRealFormat .
+        env:
+          TEST_VHD: 1

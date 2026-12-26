@@ -2,7 +2,6 @@ package main
 
 var english = map[string]string{
 	" Auf der Karte sind wieder %s frei.":                                              " %s are free on the card again.",
-	" Räume die Karte zuerst mit der Anleitung „SD Clean“ auf.":                        " Clean up the card with the “SD Clean” guide first.",
 	"%s kam beschädigt auf der Karte an. Prüfe die SD-Karte.":                          "%s arrived damaged on the card. Check the SD card.",
 	"%s: Der Download sieht nicht wie ein 3DS-Programm aus. Es wurde nichts kopiert.":  "%s: The download does not look like a 3DS program. Nothing was copied.",
 	"%w Die Karte ist noch nicht vollständig. Formatiere sie und kopiere noch einmal.": "%w The card is not complete yet. Format it and copy again.",
@@ -47,9 +46,7 @@ var english = map[string]string{
 	"Die Karte hat den Test nicht bestanden, beim Schreiben kam ein Fehler: %v. Sie ist vermutlich defekt oder gefälscht. Vielleicht wurde sie auch herausgezogen.":                                                   "The card failed the test, there was an error while writing: %v. It is probably defective or fake. It may also have been pulled out.",
 	"Die Karte hat den Test nicht bestanden. Von %s kamen nur %s richtig zurück. Sie ist defekt oder gefälscht. Benutze sie nicht für den 3DS.":                                                                       "The card failed the test. Of %s, only %s came back correctly. It is defective or fake. Do not use it for the 3DS.",
 	"Die Karte hat sich geändert. Es wurde nichts gelöscht. Klicke auf Aktualisieren.":                                                                                                                                "The card has changed. Nothing was erased. Click Refresh.",
-	"Die Karte ist in mehrere Bereiche aufgeteilt oder nicht ganz nutzbar.":                                                                                                                                           "The card is split into several partitions or not fully usable.",
 	"Die Karte ist nicht mehr dieselbe wie eben oder nicht mehr sicher zu erkennen. Es wurde nichts verändert. Klicke auf Aktualisieren.":                                                                             "The card is no longer the same as before or can no longer be identified safely. Nothing was changed. Click Refresh.",
-	"Die Karte ist nicht mit MBR eingeteilt, das braucht der 3DS.":                                                                                                                                                    "The card is not partitioned with MBR, which the 3DS needs.",
 	"Die Karte ist schreibgeschützt. Der kleine Schieber an der SD-Karte muss oben stehen.":                                                                                                                           "The card is write protected. The small slider on the SD card must be up.",
 	"Die Karte ist zu groß für FAT32.":                                                                                                             "The card is too large for FAT32.",
 	"Die Karte ist zu klein. Du brauchst mindestens 2 GB.":                                                                                         "The card is too small. You need at least 2 GB.",

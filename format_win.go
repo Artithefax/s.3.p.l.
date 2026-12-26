@@ -68,14 +68,19 @@ func programDrive() string {
 	return ""
 }
 
+// Nur Wechseldatenträger an SCSI, USB, SD oder MMC. Der Test unter Windows ersetzt beides, weil er eine
+// virtuelle Festplatte benutzt.
+var removable = func(letter string) bool { return windows.GetDriveType(u16(letter+`:\`)) == windows.DRIVE_REMOVABLE }
+var cardBus = func(bus uint32) bool { return bus == 1 || bus == 7 || bus == 12 || bus == 13 }
+
 // inspect sammelt alles, was zur Sicherheitsprüfung nötig ist. Sie läuft vor der Anzeige
 // und noch einmal im Programm mit Adminrechten, direkt vor dem Löschen.
 // saved = der Aufrufer hat gerade geprüft, dass der Inhalt der Karte vollständig gesichert ist.
 func inspect(letter string, saved bool) (fmtCard, bool) {
-	c := fmtCard{Letter: letter, Files: []string{}}
+	c := fmtCard{Letter: letter, Files: []string{}, Also: []string{}}
 	root := letter + `:\`
 	sys := strings.TrimSuffix(strings.ToUpper(os.Getenv("SystemDrive")), ":")
-	if sys == "" || letter == sys || windows.GetDriveType(u16(root)) != windows.DRIVE_REMOVABLE {
+	if sys == "" || letter == sys || !removable(letter) {
 		return c, false
 	}
 	h, err := openVolume(letter, 0)
@@ -116,51 +121,70 @@ func inspect(letter string, saved bool) (fmtCard, bool) {
 	if windows.GetVolumeInformation(u16(root), &name[0], 64, &serial, nil, nil, &fsn[0], 64) == nil {
 		c.Label, c.FS = windows.UTF16ToString(name[:]), windows.UTF16ToString(fsn[:])
 	}
-	if l, err := os.ReadDir(root); err == nil {
+	unsaved := false
+	look := func(root, show string) {
+		l, _ := os.ReadDir(root)
+		is := false
 		for _, e := range l {
-			if strings.EqualFold(e.Name(), "Nintendo 3DS") {
-				c.Is3DS = true
-			}
+			is = is || strings.EqualFold(e.Name(), "Nintendo 3DS")
 			if strings.EqualFold(e.Name(), "System Volume Information") {
 				continue
 			}
 			if c.Count++; len(c.Files) < 8 {
-				c.Files = append(c.Files, e.Name())
+				c.Files = append(c.Files, show+e.Name())
 			}
 		}
+		if is {
+			c.Is3DS = true
+			unsaved = unsaved || !saved && !hasBackup(root)
+		}
 	}
+	look(root, "")
 	part := make([]byte, 256)
 	_, perr := ioctl(h, ioPartitionEx, nil, part)
 	style, start, length := le.Uint32(part[0:]), le.Uint64(part[8:]), le.Uint64(part[16:])
 	c.start, c.length, c.disk = start, length, num
 	c.Mark = perr == nil && style == 0 && fatType(part[32])
-	c.Sig = fmt.Sprintf("%08x-%d-%d-%d-%d", serial, c.Total, num, start, length)
+	c.Clean = perr != nil || style != 0 || start == 0 || length < c.Total/10*9
+	known := true
+	if okNum {
+		mask, _ := windows.GetLogicalDrives()
+		for i := 0; i < 26; i++ {
+			l := string(rune('A' + i))
+			if mask&(1<<i) == 0 || l == letter {
+				continue
+			}
+			if n, ok := diskNumber(l); ok && n == num {
+				c.Also = append(c.Also, l)
+				known = known && removable(l) && l != programDrive()
+				look(l+`:\`, l+`:\`)
+			}
+		}
+	}
+	c.Sig = fmt.Sprintf("%08x-%d-%d-%d-%d-%s", serial, c.Total, num, start, length, strings.Join(c.Also, ""))
 
-	const repair = " Räume die Karte zuerst mit der Anleitung „SD Clean“ auf."
 	switch {
 	case letter == programDrive():
 		c.Why = "Von diesem Laufwerk läuft gerade der Assistent."
-	case !okNum || !okSys || num == sysNum:
+	case !okNum || !okSys || num == sysNum || !known:
 		c.Why = "Das Laufwerk ließ sich nicht eindeutig als Speicherkarte erkennen."
-	case bus != 1 && bus != 7 && bus != 12 && bus != 13:
+	case !cardBus(bus):
 		c.Why = "Das Laufwerk ist keine Speicherkarte."
-	case c.Is3DS && !saved && !hasBackup(root):
+	case unsaved:
 		c.Why = "Diese Karte war schon in einer Konsole. Sichere sie zuerst mit dem Assistenten. Danach gibt er das Formatieren frei."
 	case bps != sector:
 		c.Why = "Diese Karte hat eine ungewöhnliche Sektorgröße."
-	case perr != nil || style != 0 || start == 0:
-		c.Why, c.Clean = "Die Karte ist nicht mit MBR eingeteilt, das braucht der 3DS.", true
-	case length < c.Total/10*9:
-		c.Why, c.Clean = "Die Karte ist in mehrere Bereiche aufgeteilt oder nicht ganz nutzbar.", true
+	case c.Clean:
+		if _, _, _, err := planCard(c.Total); err != nil {
+			c.Why = err.Error()
+		}
 	default:
 		if _, err := planFAT32(length, start); err != nil {
 			c.Why = err.Error()
 		}
 	}
 	c.OK = c.Why == ""
-	if c.Why = tr(c.Why); c.Clean {
-		c.Why += tr(repair)
-	}
+	c.Why = tr(c.Why)
 	return c, true
 }
 
@@ -234,14 +258,6 @@ var fmtMsg = map[uint32]string{
 	fVerify:   "Windows erkennt die Karte nach dem Formatieren nicht als FAT32. Stecke sie neu ein und prüfe sie noch einmal.",
 }
 
-// Schritte, bei denen das Schreiben scheitern kann. Sie landen im Fehlerbericht.
-const (
-	sProbe = iota + 1
-	sWrite
-	sCheck
-	sMark
-)
-
 // fail packt Ergebnis, Schritt und Windows-Fehlernummer in einen Rückgabewert.
 func fail(code, step uint32, err error) uint32 {
 	var no windows.Errno
@@ -279,6 +295,9 @@ func formatHelper(args []string) uint32 {
 	if !ok || !c.OK || c.Sig != args[1] {
 		return fChanged
 	}
+	if c.Clean {
+		return repairCard(c)
+	}
 	h, err := openVolume(letter, windows.GENERIC_READ|windows.GENERIC_WRITE)
 	if err != nil {
 		return fOpen
@@ -293,14 +312,8 @@ func formatHelper(args []string) uint32 {
 	}
 	defer done()
 	ioctl(h, ioAllowExtended, nil, nil)
-	for i := 0; ; i++ {
-		if _, err = ioctl(h, ioLock, nil, nil); err == nil {
-			break
-		}
-		if i == 15 {
-			return fLock
-		}
-		time.Sleep(300 * time.Millisecond)
+	if !lockVolume(h) {
+		return fLock
 	}
 	// Ab hier hat nur noch dieses Programm Zugriff. Letzte Kontrolle über denselben Zugang.
 	b := make([]byte, 256)
@@ -344,9 +357,142 @@ func formatHelper(args []string) uint32 {
 	}
 	for i := 0; i < 20; i++ {
 		time.Sleep(300 * time.Millisecond)
-		var fsn [64]uint16
-		if windows.GetVolumeInformation(u16(letter+`:\`), nil, 0, nil, nil, nil, &fsn[0], 64) == nil && windows.UTF16ToString(fsn[:]) == "FAT32" {
+		if fsName(letter) == "FAT32" {
 			return fOK
+		}
+	}
+	return fVerify
+}
+
+func fsName(letter string) string {
+	var fsn [64]uint16
+	if windows.GetVolumeInformation(u16(letter+`:\`), nil, 0, nil, nil, nil, &fsn[0], 64) != nil {
+		return ""
+	}
+	return windows.UTF16ToString(fsn[:])
+}
+
+func lockVolume(h windows.Handle) bool {
+	for i := 0; i < 16; i++ {
+		if _, err := ioctl(h, ioLock, nil, nil); err == nil {
+			return true
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return false
+}
+
+// openDisk öffnet die ganze Karte. Sie muss dieselbe sein wie bei der Prüfung.
+func openDisk(c fmtCard) (windows.Handle, uint32) {
+	d, err := windows.CreateFile(u16(fmt.Sprintf(`\\.\PhysicalDrive%d`, c.disk)), windows.GENERIC_READ|windows.GENERIC_WRITE, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_WRITE_THROUGH|windows.FILE_FLAG_NO_BUFFERING, 0)
+	if err != nil {
+		return 0, fOpen
+	}
+	le := binary.LittleEndian
+	num, geo := make([]byte, 12), make([]byte, 256)
+	_, e1 := ioctl(d, ioDeviceNumber, nil, num)
+	_, e2 := ioctl(d, ioGeometryEx, nil, geo)
+	if e1 != nil || e2 != nil || le.Uint32(num[4:]) != c.disk || le.Uint32(geo[20:]) != sector || le.Uint64(geo[24:]) != c.Total {
+		windows.CloseHandle(d)
+		return 0, fChanged
+	}
+	return d, fOK
+}
+
+// diskVolumes öffnet alle Bereiche auf dieser Karte, auch solche ohne Buchstaben.
+func diskVolumes(disk uint32) (out []windows.Handle, ok bool) {
+	var name [windows.MAX_PATH]uint16
+	f, err := windows.FindFirstVolume(&name[0], windows.MAX_PATH)
+	if err != nil {
+		return nil, false
+	}
+	defer windows.FindVolumeClose(f)
+	for {
+		p := strings.TrimSuffix(windows.UTF16ToString(name[:]), `\`)
+		if q, err := windows.CreateFile(u16(p), 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0); err == nil {
+			b := make([]byte, 12)
+			_, err = ioctl(q, ioDeviceNumber, nil, b)
+			windows.CloseHandle(q)
+			if err == nil && binary.LittleEndian.Uint32(b) == 7 && binary.LittleEndian.Uint32(b[4:]) == disk { // 7 = Festplatte, sonst zählen CD-Laufwerke eigene Nummern
+				h, err := windows.CreateFile(u16(p), windows.GENERIC_READ|windows.GENERIC_WRITE, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+				if err != nil {
+					return out, false
+				}
+				out = append(out, h)
+			}
+		}
+		if windows.FindNextVolume(f, &name[0], windows.MAX_PATH) != nil {
+			return out, true
+		}
+	}
+}
+
+// repairCard teilt die ganze Karte neu ein. Vorher müssen alle ihre Bereiche gesperrt sein,
+// sonst lehnt Windows das Schreiben ab, und nichts wurde verändert.
+func repairCard(c fmtCard) uint32 {
+	vols, ok := diskVolumes(c.disk)
+	closed := false
+	done := func() {
+		if !closed {
+			closed = true
+			for _, h := range vols {
+				ioctl(h, ioUnlock, nil, nil)
+				windows.CloseHandle(h)
+			}
+		}
+	}
+	defer done()
+	if !ok || len(vols) == 0 {
+		return fOpen
+	}
+	for _, h := range vols {
+		if !lockVolume(h) {
+			return fLock
+		}
+	}
+	d, code := openDisk(c)
+	if code != fOK {
+		return code
+	}
+	defer windows.CloseHandle(d)
+	// Die gesperrten Bereiche müssen noch da sein. Wurde die Karte inzwischen getauscht, sind sie es nicht.
+	for _, h := range vols {
+		b := make([]byte, 12)
+		if _, err := ioctl(h, ioDeviceNumber, nil, b); err != nil || binary.LittleEndian.Uint32(b[4:]) != c.disk {
+			return fChanged
+		}
+	}
+	for _, h := range vols {
+		ioctl(h, ioDismount, nil, nil)
+	}
+	start, _, step, err := layCard(volWriter{d, aligned(1 << 20)}, c.Total, uint32(time.Now().UnixNano()/1000))
+	if errors.Is(err, errFake) && step == sProbe {
+		return fFake
+	} else if err != nil {
+		return fail(fWrite, step, err)
+	}
+	windows.FlushFileBuffers(d)
+	ioctl(d, ioUpdateProps, nil, nil)
+	done()
+	for i := 0; i < 40; i++ { // Windows meldet die Karte neu an, manchmal unter einem anderen Buchstaben
+		time.Sleep(300 * time.Millisecond)
+		mask, _ := windows.GetLogicalDrives()
+		for k := 0; k < 26; k++ {
+			l := string(rune('A' + k))
+			if mask&(1<<k) == 0 {
+				continue
+			}
+			if n, ok := diskNumber(l); !ok || n != c.disk || fsName(l) != "FAT32" {
+				continue
+			}
+			if h, err := openVolume(l, 0); err == nil {
+				part := make([]byte, 256)
+				_, err = ioctl(h, ioPartitionEx, nil, part)
+				windows.CloseHandle(h)
+				if err == nil && binary.LittleEndian.Uint32(part) == 0 && binary.LittleEndian.Uint64(part[8:]) == start {
+					return fOK
+				}
+			}
 		}
 	}
 	return fVerify
