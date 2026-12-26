@@ -1,5 +1,5 @@
-# Version 1.1.0
-d7f877c51385a46fd96d5689fcf4693b09a3d752608c56a4b88d3a773e76e430  S3PL.exe
+# Version 1.1.1
+15daca231edfa7eb9258a7d1817736e248e8b0a5fe98ee304fea089ea67fa6c0  S3PL.exe
 f7ad78c1907ab4528cc5838e9d4f6bad841d3d2860d05eab3f060f48e9a27da0  python.zip
-4bfe788765e7dc2b2180f267a9bbb6e885e9695f73457946862be69d54fdc230  S3PL-Portable.zip
-# Signatur jjtsW3ZlCnGbmbU45g9pbhFWSsg0MxFey811WU2qSc80unKdG4fx8zmvJf4XgaxDjgmjr2F8VO+XSfUFVQSgAA==
+5c5aede457bb1143813e6cc14c5900d7b6e7b9f3b8a96618cee9e6ebc41722f2  S3PL-Portable.zip
+# Signatur hPzkxuLQBPR4gRdX5zsNyeWa7lZKZUIP1G5WbkvS+hQ7dJd6kNf670yxs+L9SCdoYbd9+To15NFy1BriOedlDw==
