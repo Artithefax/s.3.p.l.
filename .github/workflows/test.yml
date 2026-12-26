@@ -30,14 +30,25 @@ jobs:
         with:
           name: S3PL
           path: S3PL.exe
-  # Formatieren und Neueinteilen auf echtem Windows, mit einer virtuellen Festplatte als Karte
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - run: GOOS=windows go test -c -o format-test.exe .
+      - uses: actions/upload-artifact@v4
         with:
-          go-version-file: go.mod
-      - run: go test -v -count=1 -run TestRealFormat .
+          name: format-test
+          path: format-test.exe
+          retention-days: 1
+  # Formatieren und Neueinteilen auf echtem Windows, mit einer virtuellen Festplatte als Karte.
+  # Windows kommt mit dem Punkt am Ende des Repo-Namens nicht zurecht, darum ohne Checkout und mit eigenem Ordner.
+  windows:
+    needs: test
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: 'C:\'
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: format-test
+          path: 'C:\karte'
+      - run: C:\karte\format-test.exe "-test.v" "-test.run=TestRealFormat"
         env:
           TEST_VHD: 1
