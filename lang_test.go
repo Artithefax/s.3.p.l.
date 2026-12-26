@@ -14,7 +14,7 @@ func TestEnglish(t *testing.T) {
 	lit := regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 	german := regexp.MustCompile(`[äöüÄÖÜß„]|\b(der|die|das|ist|nicht|und|eine?|unbekannt\w*)\b|[a-z]{3,}\.$`)
 	verb := regexp.MustCompile(`%[.\d]*[a-z]`)
-	skip := map[string]bool{" (unvollständig)": true, "Removed trigger file.": true, "http://soundhax.": true}
+	skip := map[string]bool{"Spielstände ": true, "/combined.": true, " (unvollständig)": true, "Removed trigger file.": true, "http://soundhax.": true}
 	files, _ := filepath.Glob("*.go")
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") || strings.HasPrefix(f, "lang") {

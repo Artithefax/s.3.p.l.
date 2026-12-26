@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Homebrew-Auswahl: Programme als .3dsx von ihren eigenen Release-Seiten. Sie starten über den
@@ -34,11 +37,13 @@ type hbState struct {
 	Repo   string `json:"repo"`
 	Latest string `json:"latest"`
 	OnCard bool   `json:"onCard"`
+	Have   string `json:"have"` // Version auf der Karte, leer wenn unbekannt
+	Old    bool   `json:"old"`  // auf GitHub liegt eine andere, neuere Fassung
 	Err    string `json:"err"`
 }
 
 func listApps(root string) []hbState {
-	out := make([]hbState, len(hbApps))
+	out, known := make([]hbState, len(hbApps)), knownApps()
 	var wg sync.WaitGroup
 	for i, a := range hbApps {
 		out[i] = hbState{Key: a.Key, Name: a.Name, Repo: githubBase + a.Repo}
@@ -51,6 +56,10 @@ func listApps(root string) []hbState {
 			t, err := latestTag(component{Repo: a.Repo})
 			if out[i].Latest = t; err != nil {
 				out[i].Err = tr(err.Error())
+				return
+			}
+			if out[i].OnCard {
+				out[i].Have, out[i].Old = appAge(filepath.Join(root, "3ds", a.File), a, t, known)
 			}
 		}()
 	}
@@ -58,9 +67,44 @@ func listApps(root string) []hbState {
 	return out
 }
 
+// knownApps merkt sich, welche Prüfsumme zu welcher Version gehört. In den Programmen selbst steht sie nicht.
+func knownApps() map[string]string {
+	m := map[string]string{}
+	if b, err := os.ReadFile(filepath.Join(dataDir(), "apps.json")); err == nil {
+		json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+// appAge vergleicht ein Programm auf der Karte mit dem neuesten Release. Hat es jemand anderes dorthin
+// gelegt, ist die Version unbekannt, und die Größe entscheidet.
+func appAge(p string, a hbApp, latest string, known map[string]string) (string, bool) {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", false
+	}
+	if t := known[a.Key+" "+hashOf(b)]; t != "" {
+		return t, newer(latest, t)
+	}
+	h := http.Client{Timeout: 15 * time.Second}
+	r, err := h.Head(githubBase + a.Repo + "/releases/download/" + latest + "/" + a.File)
+	if err != nil {
+		return "", false
+	}
+	r.Body.Close()
+	if r.StatusCode != 200 || r.ContentLength <= 0 {
+		return "", false
+	}
+	if r.ContentLength == int64(len(b)) {
+		return latest, false
+	}
+	return "", true
+}
+
 func installApps(d drive, keys []string) (string, error) {
 	var its []item
 	var need uint64
+	known := knownApps()
 	for _, k := range keys {
 		for _, a := range hbApps {
 			if a.Key != k {
@@ -79,6 +123,7 @@ func installApps(d drive, keys []string) (string, error) {
 			}
 			its = append(its, item{"3ds/" + a.File, b})
 			need += uint64(len(b)) + 65536
+			known[a.Key+" "+hashOf(b)] = tag
 		}
 	}
 	if len(its) == 0 {
@@ -90,6 +135,8 @@ func installApps(d drive, keys []string) (string, error) {
 	if err := writeItems(d.rootDir, its); err != nil {
 		return "", errf("Kopieren abgebrochen: %v", err)
 	}
+	raw, _ := json.MarshalIndent(known, "", " ")
+	os.WriteFile(filepath.Join(dataDir(), "apps.json"), raw, 0o644) // geht es schief, entscheidet später die Größe
 	return sf("Fertig. Programme auf der Karte: %d. Du findest sie im Homebrew Launcher.", len(its)), nil
 }
 
@@ -171,9 +218,9 @@ func mset9Active(root string) bool {
 	return false
 }
 
-func readCare(d drive) (careState, error) {
-	r := d.rootDir
-	c := careState{FS: d.FS, Free: d.Free, N3DS: d.Is3DS, Luma: "missing", Left: []string{}, MSET9: mset9Active(r)}
+// readLuma stellt fest, welche Fassung von Luma3DS auf der Karte liegt.
+func readLuma(r string) (careState, error) {
+	c := careState{Luma: "missing"}
 	want, err := payload("luma.zip")
 	if err != nil {
 		return c, err
@@ -197,6 +244,16 @@ func readCare(d drive) (careState, error) {
 			c.LumaWas = string(m[1])
 		}
 	}
+	return c, nil
+}
+
+func readCare(d drive) (careState, error) {
+	r := d.rootDir
+	c, err := readLuma(r)
+	if err != nil {
+		return c, err
+	}
+	c.FS, c.Free, c.N3DS, c.Left, c.MSET9 = d.FS, d.Free, d.Is3DS, []string{}, mset9Active(r)
 	c.Launcher = exists(filepath.Join(r, "boot.3dsx"))
 	l, _ := os.ReadDir(filepath.Join(r, "luma", "payloads"))
 	for _, e := range l {

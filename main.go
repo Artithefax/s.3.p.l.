@@ -650,6 +650,15 @@ func serve() (string, error) {
 	}
 	card("POST /api/apps", func(d drive, q cardReq) (any, error) { return installApps(d, q.Keys) })
 	card("POST /api/care", func(d drive, q cardReq) (any, error) { return readCare(d) })
+	card("POST /api/pretendo", func(d drive, q cardReq) (any, error) { return readPretendo(d) })
+	card("POST /api/pretendo/set", func(d drive, q cardReq) (any, error) { return setPretendo(d) })
+	card("POST /api/rescue", func(d drive, q cardReq) (any, error) {
+		if len(q.Keys) == 0 {
+			return readRescue(d.rootDir), nil
+		}
+		m, err := rescue(d.rootDir, q.Keys[0])
+		return m, err
+	})
 	card("POST /api/tidy", func(d drive, q cardReq) (any, error) { return tidy(d.rootDir) })
 	api("POST /api/backup", func(r *http.Request) (any, error) {
 		var q struct{ Dir, Act, Owner string }
@@ -800,6 +809,7 @@ func serve() (string, error) {
 		return true, openURL(q.URL)
 	})
 	ftpAPI(api)
+	storeAPI(api)
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host { // schützt vor DNS-Rebinding
 			http.Error(w, "403", 403)

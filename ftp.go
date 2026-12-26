@@ -53,6 +53,7 @@ var (
 	errFTPAddr = errors.New("Das ist keine gültige IP-Adresse. Sie besteht aus vier Zahlen mit Punkten, zum Beispiel 192.168.178.25.")
 	errFTPFar  = errors.New("Diese Adresse gehört nicht zu deinem Heimnetz. Tippe die Adresse ab, die ftpd auf dem 3DS anzeigt.")
 	errFTPNone = errors.New("Unter dieser Adresse antwortet kein ftpd. Prüfe die Adresse, lass ftpd auf dem 3DS offen und achte darauf, dass Computer und 3DS im selben WLAN sind.")
+	errFTPDir  = errors.New("Dieser Ordner lässt sich nicht öffnen.")
 	errFTPSys  = errors.New("Das gehört zum System der Konsole und wird hier nicht gelöscht.")
 )
 
@@ -232,7 +233,7 @@ func (f *ftpConn) list(ctx context.Context, dir string) ([]ftpEntry, error) {
 		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
 	})
 	if errors.As(err, &r) {
-		err = errors.New("Dieser Ordner lässt sich nicht öffnen.")
+		err = errFTPDir
 	}
 	return out, err
 }
@@ -668,6 +669,13 @@ func ftpAPI(api func(string, func(*http.Request) (any, error))) {
 		}
 		ftp.conn, ftp.addr = c, a
 		return true, nil
+	})
+	api("POST /api/ftp/find", func(r *http.Request) (any, error) {
+		q, err := body(r)
+		if err != nil {
+			return nil, err
+		}
+		return ftpFind(q.Addr), nil
 	})
 	with("POST /api/ftp/list", func(ctx context.Context, c *ftpConn, q req) (any, error) { return c.list(ctx, q.Dir) })
 	with("POST /api/ftp/clash", func(ctx context.Context, c *ftpConn, q req) (any, error) { return c.clash(ctx, q.Dir, q.Names) })

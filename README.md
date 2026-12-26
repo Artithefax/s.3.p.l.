@@ -22,8 +22,12 @@ A guided Windows assistant for modding a Nintendo 3DS or 2DS. It walks you throu
 |---|---|
 | **Guide** | Enter model and system version, get the matching method (super-skaterhax, Soundhax, SSLoth-Browser, safecerthax or MSET9) and tick off the steps. A drawn console shows which buttons to press. After the console steps, *What do you see?* helps when something looks different. |
 | **SD card** | Check a card for missing or misplaced files, format it as FAT32 (also above 32 GB), test it for signs of a fake, repair MSET9 profile errors. |
-| **Care** | For consoles that are already modded: check and update files, install homebrew, manage backups, move to a larger SD card, several consoles with their own progress. |
-| **Wi-Fi** | Exchange files with the 3DS over Wi-Fi. Open the app *ftpd* on the console and type in its IP address. |
+| **Care** | For consoles that are already modded: check and update files, install homebrew and spot outdated programs, manage backups, move to a larger SD card, several consoles with their own progress. |
+| **Care: Rescue** | The console no longer boots? Choose what it does (LED color, black screen, crash) and fix the card with one click. Data is set aside, never deleted. |
+| **Care: Saves** | Copy your *Checkpoint* save backups to the PC, from the card or over Wi-Fi, with a history. |
+| **Care: Screenshots and themes** | View screenshots and save them as PNG, preview themes and splash screens and add new ones from ZIP files, from the card or over Wi-Fi. |
+| **Care: Play online** | Prepares the card for [Pretendo](https://pretendo.network/) and explains the steps on the console. |
+| **Wi-Fi** | Exchange files with the 3DS over Wi-Fi. Open the app *ftpd* on the console and click *Find 3DS*. |
 | **Help** | Searchable solutions for error messages. |
 | **Appearance** | Colors, light or dark, contrast. |
 
@@ -57,6 +61,8 @@ Many thanks to everyone behind these projects.
 S.3.P.L. führt dich Schritt für Schritt durch das Modden eines Nintendo 3DS oder 2DS, nach der Anleitung [3ds.hacks.guide](https://3ds.hacks.guide/). Das Programm wählt die passende Methode für dein Modell und deine Systemversion und erledigt alles, was am PC zu tun ist: SD-Karte formatieren, Dateien kopieren, Skripte ausführen, Ergebnis prüfen.
 
 **So startest du:** Lade **[`S3PL-Portable.zip`](https://github.com/Artithefax/s.3.p.l./raw/download/S3PL-Portable.zip)**, entpacke es in einen eigenen Ordner auf der Festplatte und starte `S3PL.exe`. Warnt Windows SmartScreen, klicke auf *Weitere Informationen → Trotzdem ausführen*, denn die Datei ist nicht signiert.
+
+**Nach dem Modden** hilft die Seite „Pflege“: Karte prüfen, Homebrew aktuell halten, Spielstände auf den PC sichern, Screenshots und Designs verwalten, wieder online spielen mit Pretendo und eine Rettungshilfe, falls die Konsole nicht mehr startet. Spielstände, Screenshots und Designs gehen auch über WLAN.
 
 **Gut zu wissen:**
 

@@ -116,7 +116,9 @@ async function loadDrives() {
   const was = JSON.stringify(drv), old = sel;
   try { drv = await api('drives'); } catch { drv = []; }
   if (!drv.some(d => d.letter === sel)) { const c = drv.filter(d => d.is3ds); sel = c.length === 1 ? c[0].letter : ''; }
-  if ($('drv') && (was !== JSON.stringify(drv) || old !== sel)) $('drv').innerHTML = drvOpts();
+  if (was === JSON.stringify(drv) && old === sel) return;
+  if ($('drv')) $('drv').innerHTML = drvOpts();
+  if ($('src')) drawSrc();
 }
 const note = t => { if (!NAT) return; S.log = [...(S.log || []), `${new Date().toLocaleTimeString('de-DE')} [${view() === 'anleitung' ? S.s === 'go' ? S.i : S.s : view()}] ${t}`].slice(-40); save(); };
 const say = (id, ok, t) => { note((ok ? 'OK: ' : 'FEHLER: ') + t);  if ($(id)) $(id).innerHTML = `<p class="box ${ok ? '' : 'bad'}" style="margin-top:12px">${ok ? '' : '<b>Nicht geklappt.</b> '}${esc(t)}</p>${ok ? '' : '<p style="margin-top:8px"><button data-a="report">Fehlerbericht erstellen</button></p>'}`; };
@@ -254,17 +256,102 @@ function careList(c) {
   l.push(row(c.free >= 1e9, 'Freier Platz', gb(c.free) + ' frei'));
   return `<ul class="chk" style="margin-top:18px">${l.join('')}</ul>`;
 }
-const appList = () => !apps ? '<p>Programme werden gesucht …</p>' : `<ul class="steps">${apps.map(a => `<li><label for="a-${a.key}"><input type="checkbox" id="a-${a.key}" data-app="${a.key}"${a.err ? ' disabled' : ''}><div><span><b>${esc(a.name)}</b> ${esc(a.latest.replace(/^v/, ''))}</span><ul><li>${APPDESC[a.key]}</li>${a.onCard ? '<li>Liegt schon auf der Karte. Auswählen ersetzt es durch die neueste Fassung.</li>' : HASALREADY.includes(a.key) ? '<li>Installiert der Einrichtungshelfer beim Modden schon mit.</li>' : ''}${a.err ? `<li>${esc(a.err)}</li>` : ''}<li><a href="${esc(a.repo)}">Seite des Programms</a></li></ul></div></label></li>`).join('')}</ul>`;
-const bakList = () => baks.length ? baks.map((b, i) => `<div class="box"><h3>${b.kind === 'sd' ? 'SD-Karte' : 'System der Konsole'}, ${esc(when(b.time))}</h3><p>${gb(b.bytes)}, ${b.count} Einträge. ${ROOT.items.length > 1 ? `Gehört zu: <select data-own="${i}" aria-label="Konsole">${conName(b.owner) ? '' : '<option value="">ohne Konsole</option>'}${ROOT.items.map(x => `<option value="${x.id}"${x.id === b.owner ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}</p><p class="meta" style="overflow-wrap:anywhere">${esc(b.dir)}</p><div class="row" style="margin-top:12px">${b2('bak', 'verify:' + i, 'Prüfen')}${b2('bak', (b.kind === 'sd' ? 'restore:' : 'gm9back:') + i, 'Auf die Karte zurückkopieren')}${b2('bakopen', i, 'Ordner öffnen')}${b2('bakdrop', i, 'Löschen')}</div></div>`).join('') : '<p>Noch keine Sicherung vorhanden. Unter „SD-Karte“ kannst du eine anlegen.</p>';
+const appList = () => !apps ? '<p>Programme werden gesucht …</p>' : `<ul class="steps">${apps.map(a => `<li><label for="a-${a.key}"><input type="checkbox" id="a-${a.key}" data-app="${a.key}"${a.err ? ' disabled' : ''}><div><span><b>${esc(a.name)}</b> ${esc(a.latest.replace(/^v/, ''))}</span><ul><li>${APPDESC[a.key]}</li>${a.old ? `<li><b class="new">Neuere Fassung verfügbar.</b> ${a.have ? `Auf der Karte liegt ${esc(a.have.replace(/^v/, ''))}.` : 'Auf der Karte liegt eine andere Fassung.'}</li>` : a.have ? '<li>Liegt in der neuesten Fassung auf der Karte.</li>' : a.onCard ? '<li>Liegt schon auf der Karte. Auswählen ersetzt es durch die neueste Fassung.</li>' : HASALREADY.includes(a.key) ? '<li>Installiert der Einrichtungshelfer beim Modden schon mit.</li>' : ''}${a.err ? `<li>${esc(a.err)}</li>` : ''}<li><a href="${esc(a.repo)}">Seite des Programms</a></li></ul></div></label></li>`).join('')}</ul>${apps.some(a => a.old) ? `<div class="box" style="margin-top:12px"><b>Neuere Fassungen für deine Programme: ${apps.filter(a => a.old).length}</b><div class="row" style="margin-top:12px"><button data-a="appold">Veraltete ankreuzen</button></div></div>` : ''}`;
+const bakList = (saves = false) => baks.some(b => (b.kind === 'saves') === saves) ? baks.map((b, i) => (b.kind === 'saves') !== saves ? '' : `<div class="box"><h3>${saves ? 'Spielstände' : b.kind === 'sd' ? 'SD-Karte' : 'System der Konsole'}, ${esc(when(b.time))}</h3><p>${gb(b.bytes)}, ${b.count} Einträge. ${ROOT.items.length > 1 ? `Gehört zu: <select data-own="${i}" aria-label="Konsole">${conName(b.owner) ? '' : '<option value="">ohne Konsole</option>'}${ROOT.items.map(x => `<option value="${x.id}"${x.id === b.owner ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}</p><p class="meta" style="overflow-wrap:anywhere">${esc(b.dir)}</p><div class="row" style="margin-top:12px">${b2('bak', 'verify:' + i, 'Prüfen')}${saves ? b2('saveput', i, 'Auf den 3DS zurücklegen') : b2('bak', (b.kind === 'sd' ? 'restore:' : 'gm9back:') + i, 'Auf die Karte zurückkopieren')}${b2('bakopen', i, 'Ordner öffnen')}${b2('bakdrop', i, 'Löschen')}</div></div>`).join('') : saves ? '<p>Noch keine Spielstände gesichert.</p>' : '<p>Noch keine Sicherung vorhanden. Unter „SD-Karte“ kannst du eine anlegen.</p>';
 const MOVE = [
   ['Alte Karte sichern', () => panel('Alte Karte sichern', 'Schalte die Konsole aus und stecke die alte Karte in den Computer. Der Assistent kopiert alles und prüft jede Datei. Auf der alten Karte ändert sich nichts.', goBtn('job', 'backup', 'Jetzt sichern'), destPick())],
   ['Neue Karte formatieren', () => `<div class="box"><h3>Neue Karte formatieren</h3><p>Stecke jetzt die neue Karte ein. Gut sind bis zu 128 GB.</p>${fmtBox()}</div><details><summary>Karte zusätzlich gründlich testen (empfohlen bei Billigkarten)</summary><div>${testBox()}</div></details>`],
   ['Inhalt übertragen', () => restoreBox()],
   ['Ausprobieren', () => '<div class="box"><ul><li>Stecke die neue Karte in die Konsole und schalte sie ein.</li><li>Sind Spiele, Spielstände und Designs da, ist der Umzug fertig.</li><li>Stimmt etwas nicht, nimm wieder die alte Karte. Darauf ist alles unverändert.</li></ul><p style="margin-top:12px">Benutze danach nur noch die neue Karte. Inhalte beider Karten lassen sich später nicht zusammenführen.</p></div>'],
 ];
+/* ---------- Karte oder WLAN: Spielstände, Screenshots und Designs gehen über beides ---------- */
+let src = '', shots = null, shotN = 12, shotPick = new Set(), split = false, designs = null;
+const srcNow = () => src === 'wlan' || !drv.length ? 'wlan' : drv.some(d => d.letter === src) ? src : sel || (drv.length === 1 ? drv[0].letter : '');
+const srcOpts = () => { const n = srcNow(); return (n ? '' : '<option value="">Bitte auswählen</option>') + drv.map(d => `<option value="${d.letter}"${d.letter === n ? ' selected' : ''}>${esc(`SD-Karte ${d.letter}: ${d.label || 'Wechseldatenträger'}, ${gb(d.total)}`)}</option>`).join('') + `<option value="wlan"${n === 'wlan' ? ' selected' : ''}>${wl ? `3DS im WLAN (${esc(wl.addr)})` : '3DS im WLAN'}</option>`; };
+const srcTip = () => srcNow() === 'wlan' ? 'Öffne auf dem 3DS die App ftpd und lass sie offen. Der Assistent findet die Konsole selbst.' : 'Die Karte steckt im Computer.';
+const srcPanel = (h, t, btn, more = '') => `<div class="box"><h3>${h}</h3><p>${t}</p><div class="row" style="margin-top:12px"><label for="src" class="meta">Quelle</label><select id="src">${srcOpts()}</select></div><p class="meta" id="srct" style="margin-top:8px">${srcTip()}</p>${more}<div class="row" style="margin-top:12px">${btn}<button data-a="eject" id="srcej"${srcNow() === 'wlan' ? ' hidden' : ''}>Karte auswerfen</button></div><div id="nout" role="status"></div></div>`;
+function drawSrc() { if (document.activeElement !== $('src')) $('src').innerHTML = srcOpts(); $('srct').textContent = srcTip(); $('srcej').hidden = srcNow() === 'wlan'; }
+async function pickSrc() {
+  await loadDrives(); const n = srcNow();
+  if (!n) throw new Error('Wähle zuerst die SD-Karte aus.');
+  if (n !== 'wlan') { sel = n; return n; }
+  if (!wl) {
+    busyMsg('Dein 3DS wird im WLAN gesucht …');
+    const l = await api('ftp/find', { Addr: ROOT.ftp || '' });
+    if (l.length !== 1) throw new Error(l.length ? 'Im WLAN sind mehrere Geräte mit ftpd. Verbinde dich oben unter „WLAN“ mit dem richtigen.' : NOFTP);
+    await wlOpen(l[0]); drawSrc();
+  }
+  return 'wlan';
+}
+const NOFTP = 'Kein 3DS gefunden. Öffne auf der Konsole die App ftpd und lass sie offen. Computer und 3DS müssen im selben WLAN sein.';
+const dataWarn = D => D === 'wlan' ? 'Lass ftpd auf dem 3DS offen.' : 'Karte nicht herausziehen.';
+async function raw(path, file) {
+  const x = await fetch('/api/' + path, { method: 'POST', headers: { 'X-Key': NAT.key }, body: file }), j = await x.json();
+  if (!x.ok) throw Object.assign(new Error(j.error || 'Unbekannter Fehler'), { code: j.code }); return j;
+}
+const folderBtn = dir => { const p = document.createElement('p'); p.style.marginTop = '8px'; const o = document.createElement('button'); o.textContent = 'Ordner öffnen'; o.onclick = () => dir ? api('show', { Dir: dir }) : api('ftp/show', {}); p.append(o); $('nout')?.append(p); };
+/* Screenshots */
+const shotTile = (s, i) => `<figure><button data-a="shotbig" data-v="${i}" aria-label="Bild vergrößern" id="sh${i}">${s.img ? `<img src="${s.img}" alt="">` : `<span class="meta">${s.err ? 'Nicht lesbar' : 'Lädt …'}</span>`}</button><label><input type="checkbox" class="tick" data-shot="${i}"${shotPick.has(s.name) ? ' checked' : ''}><span>${esc(shotName(s.name))}</span></label></figure>`;
+const shotName = n => { const m = n.match(/(\d{4})-(\d\d)-(\d\d)[_ ](\d\d)-(\d\d)/); return m ? `${m[3]}.${m[2]}.${m[1]}, ${m[4]}:${m[5]}` : n; };
+const shotView = () => !shots ? '' : !shots.length ? '<p>Auf der Karte sind noch keine Screenshots. Öffne im Spiel das Rosalina-Menü und wähle „Take screenshot“.</p>'
+  : `<div class="row"><button class="go" data-a="shotsave" data-v="all">Alle speichern (${shots.length})</button><button data-a="shotsave" data-v="pick" id="shp"${shotPick.size ? '' : ' disabled'}>Ausgewählte speichern</button><label class="row"><input type="checkbox" class="tick" id="split"${split ? ' checked' : ''}><span>Beide Bildschirme einzeln</span></label></div><div class="gal">${shots.slice(0, shotN).map(shotTile).join('')}</div>${shots.length > shotN ? `<div class="row"><button data-a="shotmore">Mehr anzeigen</button><span class="meta">${shotN} von ${shots.length}</span></div>` : ''}`;
+function drawShots(D) {
+  if (!$('shots')) return;
+  $('shots').innerHTML = shotView(); if (!shots) return;
+  lazy(shots.slice(0, shotN).filter(s => !s.img && !s.err), async s => {
+    if (pf !== 'shots' || !$('shots')) return;
+    try { s.img = await api('shot', { D, Names: s.files }); } catch (e) { if (e.code === 'weg') throw e; s.err = 1; }
+    const i = shots.indexOf(s); if ($('sh' + i)) $('sh' + i).innerHTML = s.img ? `<img src="${s.img}" alt="">` : '<span class="meta">Nicht lesbar</span>';
+  });
+}
+/* Designs */
+const dCard = (d, i) => `<div class="box" id="ds${i}"><div class="dprev">${d.img ? `<button data-a="dbig" data-v="${i}" aria-label="Bild vergrößern"><img src="${esc(d.img)}" alt=""></button>` : `<span class="meta">${d.ok ? 'Ohne Vorschau' : d.err ? esc(d.err) : 'Lädt …'}</span>`}</div><h3>${esc(d.name)}</h3><p class="meta">${[d.author && `von ${esc(d.author)}`, d.music ? 'mit Musik' : '', d.size ? wsize(d.size) : ''].filter(Boolean).join(', ')}</p>${d.desc && d.desc !== d.name ? `<p>${esc(d.desc)}</p>` : ''}<div class="row" style="margin-top:10px">${b2('ddel', i, 'Löschen')}</div></div>`;
+const dView = () => !designs ? '' : !designs.length ? '<p>Auf der Karte liegen noch keine Designs und keine Startbilder.</p>' : [['theme', 'Designs'], ['splash', 'Startbilder']].map(([k, t]) => designs.some(d => d.kind === k) ? `<h3>${t}</h3><div class="gal wide">${designs.map((d, i) => d.kind === k ? dCard(d, i) : '').join('')}</div>` : '').join('');
+function drawDesigns(D) {
+  if (!$('designs')) return;
+  $('designs').innerHTML = dView(); if (!designs) return;
+  lazy(designs.filter(d => !d.ok && !d.err), async d => {
+    if (pf !== 'designs' || !$('designs')) return;
+    try { const x = await api('design', { D, P: d.p }); Object.assign(d, x, { kind: d.kind, name: x.name || d.name, ok: 1 }); } catch (e) { if (e.code === 'weg') throw e; d.err = e.message; }
+    const i = designs.indexOf(d); if ($('ds' + i)) $('ds' + i).outerHTML = dCard(d, i);
+  });
+}
+const addDesigns = l => l.length && work(null, async () => {
+  const D = await pickSrc(), ok = [], bad = [];
+  for (const f of l) {
+    busyMsg(`„${esc(f.name)}“ wird geprüft und kopiert …`);
+    try { await raw(`design/put?d=${D}&name=${encodeURIComponent(f.name)}`, f); ok.push(f.name); } catch (e) { if (e.code) throw e; bad.push(`${f.name}: ${e.message}`); }
+  }
+  await loadDesigns(D);
+  if (bad.length) throw new Error((ok.length ? `Kopiert: ${ok.length}. ` : '') + bad.join(' '));
+  say('nout', true, `Fertig. Kopiert: ${ok.length}. Öffne auf dem 3DS Anemone3DS, um sie einzuschalten.`);
+});
+const loadDesigns = async D => { designs = await api('designs', { D }); designs.D = D; drawDesigns(D); };
+/* Rettung */
+const RESCUE = [
+  ['Die LED blinkt weiß, rosa oder rot, dann geht die Konsole aus', ['Die Startdatei `boot.firm` fehlt oder ist beschädigt. Der Assistent legt eine neue auf die Karte.', 'Kommt rosa oder rot aus heiterem Himmel immer wieder, kann der Arbeitsspeicher der Konsole defekt sein: [Test im Wiki](https://wiki.hacks.guide/wiki/3DS:Hardware_test).'], () => b2('copy', 'restore', 'Startdatei erneuern')],
+  ['Der Bildschirm bleibt schwarz, das blaue Licht leuchtet', ['**1.** Schalte aus, stecke die SD-Karte neu ein und schalte wieder ein.', '**2.** Nimm die Spielkarte heraus, schalte ein und warte bis zu zehn Minuten.', '**3.** Lege den Ordner `Nintendo 3DS` mit dem ersten Knopf beiseite und probiere, ob die Konsole startet.', '**4.** Startet sie, liegt es am Inhalt dieses Ordners. Hole ihn zurück und setze dann die Daten des HOME-Menüs zurück. Deine Spiele bleiben, nur die Anordnung der Symbole geht verloren.', '**5.** Startet sie nicht, halte beim Einschalten {L} + {R} + {Oben} + {A}. Erscheint das System-Update, führe es aus.', '**6.** Hilft alles nichts, ist [CTRTransfer](' + G + 'ctrtransfer) der letzte Weg. Frag vorher auf [Discord](' + DISCORD + ') nach.'], () => b2('rescue', 'n3ds-off', 'Ordner Nintendo 3DS beiseitelegen') + b2('rescue', 'home', 'HOME-Menü zurücksetzen')],
+  ['Das HOME-Menü stürzt ab, seit ich ein Design benutze', ['Der Assistent legt die Daten der Designs beiseite. Die Konsole startet dann mit dem normalen Aussehen.', 'Hilft das nicht, setze auch das HOME-Menü zurück.'], () => b2('rescue', 'theme', 'Designdaten zurücksetzen') + b2('rescue', 'home', 'HOME-Menü zurücksetzen')],
+  ['„Failed to apply 1 FIRM patch(es)“ oder „Current process: pm“', ['Luma3DS ist zu alt für deine Systemversion. Der Assistent spielt die neueste Fassung auf.'], () => b2('copy', 'restore', 'Luma3DS erneuern')],
+  ['Spiele oder Programme fehlen', ['Halte beim Einschalten {Select} und lies die gelbe Schrift unten.', '**Booted from CTRNAND via B9S:** Die Konsole liest die Karte nicht. Erneuere die Startdatei und teste die Karte.', '**Booted from SD via B9S:** Die Karte wird gelesen. Lösche nichts, sondern folge der [Wiki-Seite](https://wiki.hacks.guide/wiki/3DS:Missing_Titles).'], () => b2('copy', 'restore', 'Startdatei erneuern') + b2('totool', 'test', 'Karte testen')],
+  ['Blauer Bildschirm „BOOTROM ERROR“', ['Warte zuerst fünf Minuten. Manchmal ist es nur ein Startbild, das wie ein Fehler aussieht.', 'Bleibt es dabei, hilft die SD-Karte nicht weiter. Meist braucht es eine ntrboot-Karte, oder die Hardware ist defekt. Frag auf [Discord](' + DISCORD + ') nach.'], () => ''],
+  ['„Unable to mount CTRNAND“ oder das System ist beschädigt', ['Hast du beim Modden das System gesichert, lege die Sicherung zurück nach `gm9/backups`. GodMode9 kann sie auf der Konsole einspielen.', 'Das Einspielen überschreibt den internen Speicher. Lass dir dabei auf [Discord](' + DISCORD + ') helfen und benutze nur die Sicherung genau dieser Konsole.', 'Ohne Sicherung hilft oft [CTRTransfer](' + G + 'ctrtransfer).'], () => b2('pf', 'backups', 'Zu den Backups')],
+];
+const asideBox = s => s && (s.off || s.home || s.theme) ? `<div class="box"><h3>Liegt gerade beiseite</h3><div class="row" style="margin-top:12px">${s.off ? b2('rescue', 'n3ds-on', 'Ordner Nintendo 3DS zurückholen') : ''}${s.home ? b2('rescue', 'home-back', 'Alte HOME-Menü-Daten zurückholen') : ''}${s.theme ? b2('rescue', 'theme-back', 'Alte Designdaten zurückholen') : ''}</div></div>` : '';
+async function loadAside() { let s = null; if (sel) try { s = await api('rescue', { D: sel }); } catch {} if ($('aside')) $('aside').innerHTML = asideBox(s); }
+/* Pretendo */
+const olist = l => `<ol class="ol">${l.map(x => `<li>${md(x)}</li>`).join('')}</ol>`;
 const PF = {
   wartung: ['Wartung', () => `<p>Für Konsolen, die schon gemoddet sind. Der Assistent schaut nach, was auf der Karte fehlt oder veraltet ist.</p>${panel('Karte prüfen', 'Beim Prüfen wird nichts verändert.', goBtn('care', '', 'Karte prüfen'))}<div id="cout"></div>`],
   apps: ['Homebrew', () => `<p>Die Programme kommen direkt von ihren Entwicklern auf GitHub. Auf der Konsole startest du sie über den Homebrew Launcher.</p><div id="applist">${appList()}</div>${panel('Auf die Karte kopieren', 'Lädt die angekreuzten Programme und legt sie in den Ordner 3ds.', goBtn('apps', '', 'Ausgewählte kopieren'))}`],
+  rettung: ['Rettung', () => `<p>Die Konsole startet nicht mehr richtig? Wähle, was sie macht. Gelöscht wird dabei nichts, der Assistent legt Daten nur beiseite.</p>${panel('SD-Karte der Konsole', 'Schalte die Konsole aus und stecke ihre Karte in den Computer.', '')}<div id="aside"></div><div>${RESCUE.map(([q, a, b]) => `<details><summary>${esc(q)}</summary><div><ul${a[0].startsWith('**1.') ? ' style="list-style:none;padding:0"' : ''}>${a.map(x => `<li>${md(x)}</li>`).join('')}</ul>${b() ? `<div class="row" style="margin-top:12px">${b()}</div>` : ''}</div></details>`).join('')}</div>`],
+  saves: ['Spielstände', () => `<p>So überleben deine Spielstände auch eine kaputte Karte. Auf dem 3DS hilft dabei das Programm Checkpoint, es ist nach dem Modden schon installiert.</p><div class="box"><h3>Zuerst auf dem 3DS</h3>${olist(['Öffne **Checkpoint** und wähle ein Spiel. Halte {Y} zwei Sekunden, um alle auszuwählen.', 'Drücke {L} für eine neue Kopie. Wiederhole das, sooft du etwas Wichtiges erreicht hast.'])}</div>${srcPanel('Auf den Computer holen', 'Kopiert alle Kopien aus Checkpoint und prüft sie. Frühere Sicherungen bleiben erhalten.', goBtn('saveget', '', 'Spielstände sichern'), destPick())}<h3>Verlauf</h3><div id="savelist" style="display:grid;gap:16px">${bakList(true)}</div><p class="meta">${md('Nach dem Zurücklegen öffnest du auf dem 3DS Checkpoint, wählst das Spiel und die Kopie und drückst {R}. Erst dann ist der alte Spielstand wieder da.')}</p>`],
+  shots: ['Screenshots', () => `<p>${md('Bilder machst du auf dem 3DS mit {L} + {Unten} + {Select} und dann „Take screenshot“.')}</p>${srcPanel('Screenshots ansehen', 'Gespeichert wird als PNG unter Downloads im Ordner 3DS, Screenshots.', goBtn('shotload', '', 'Bilder anzeigen'))}<div id="shots" class="stack">${shotView()}</div>`],
+  designs: ['Designs', () => `<p>${md('Designs und Startbilder findest du zum Beispiel auf [Theme Plaza](https://themeplaza.art/). Lade dort die ZIP-Datei, der Assistent prüft sie und legt sie an die richtige Stelle.')}</p>${srcPanel('Designs auf der Karte', 'Eingeschaltet werden sie auf dem 3DS mit dem Programm Anemone3DS.', goBtn('dload', '', 'Designs anzeigen') + '<button data-a="dpick">ZIP-Dateien hinzufügen</button><input type="file" id="dfile" accept=".zip" multiple hidden>')}<div id="designs" class="stack">${dView()}</div>`],
+  pretendo: ['Online spielen', () => `<p>${md('Nintendo hat die Server abgeschaltet. [Pretendo](https://pretendo.network/) ist ein kostenloser Ersatz von Fans. Noch läuft nicht jedes Spiel, eine [Liste](https://pretendo.network/progress) zeigt den Stand.')}</p>${panel('1. Karte vorbereiten', 'Lädt das Programm Nimbus, legt es auf die Karte und stellt Luma3DS passend ein. Ist Luma3DS zu alt, wird es gleich erneuert.', goBtn('pretendo', '', 'Jetzt vorbereiten'))}
+    <div class="box"><h3>2. An der Konsole umschalten</h3>${olist(['Stecke die Karte ein. Halte {Select} und schalte die Konsole ein. Bei **Enable loading external FIRMs and modules** und **Enable game patching** muss ein Kreuz stehen. Drücke {Start} zum Speichern.', 'Öffne den **Homebrew Launcher** und starte **Nimbus**.', 'Wähle **Pretendo** und drücke {Start}, damit die Konsole neu startet.', 'Halte {L} + {Unten} + {Select}. Im Rosalina-Menü muss **Plugin Loader** auf **Enabled** stehen.'])}</div>
+    <div class="box"><h3>3. Konto anlegen</h3>${olist(['Öffne die Systemeinstellungen und dort die Einstellungen für die **Nintendo Network ID**.', 'Lege ein neues Konto an. Es heißt bei Pretendo **PNID** und gilt nur dort. Nimm einen anderen Namen und ein anderes Passwort als bei Nintendo.'])}</div>
+    <div class="box bad"><b>Wichtig:</b><ul><li>Lösche deine alte Nintendo Network ID nicht. An ihr hängen Käufe, Designs und Daten der Pokémon Bank.</li><li>Mach keine Datenübertragung zwischen zwei Konsolen, solange Pretendo aktiv ist. Danach kommst du sonst eventuell nicht mehr online.</li><li>Beim Wechsel zwischen den Netzen können Abzeichen aus der Sammelzentrale verschwinden.</li><li>Zurück zu Nintendo geht jederzeit: Nimbus öffnen und dort Nintendo wählen.</li></ul></div>`],
   backups: ['Backups', () => `${panel('Karte für das Zurückkopieren', 'Eine ganze SD-Karte lässt sich nur auf eine leere, frisch formatierte Karte zurückkopieren. Die Sicherung des Systems kommt nach gm9/backups, eingespielt wird sie dann auf der Konsole mit GodMode9.', '')}<div id="baklist" style="display:grid;gap:16px">${bakList()}</div>`],
   umzug: ['Größere Karte', () => { const k = Math.min(S.mv || 0, 3); return `<p class="meta">Umzug auf eine andere SD-Karte, Schritt ${k + 1} von 4</p><h3>${MOVE[k][0]}</h3>${MOVE[k][1]()}<div class="foot"><button data-a="mv" data-v="${k - 1}"${k ? '' : ' disabled'}>Zurück</button><button class="go" data-a="mv" data-v="${k === 3 ? 0 : k + 1}">${k === 3 ? 'Fertig' : 'Weiter'}</button></div>`; }],
   konsolen: ['Konsolen', () => `<p>Jede Konsole hat ihren eigenen Fortschritt, und neue Sicherungen werden ihr zugeordnet.</p>${ROOT.items.map(x => `<div class="box"><div class="row"><input type="text" data-con="${x.id}" value="${esc(x.name)}" maxlength="40" aria-label="Name der Konsole" style="max-width:280px">${x.id === ROOT.cur ? '<b>Aktiv</b>' : b2('conuse', x.id, 'Zu dieser wechseln')}${ROOT.items.length > 1 ? b2('condrop', x.id, 'Entfernen') : ''}</div></div>`).join('')}<div class="row"><button class="go" data-a="conadd">Konsole hinzufügen</button></div>`],
@@ -272,6 +359,10 @@ const PF = {
 async function loadPflege() {
   if (pf === 'apps') { try { apps = await api('apps?d=' + sel); } catch { apps = []; } if ($('applist')) $('applist').innerHTML = appList(); }
   if (pf === 'backups') { try { baks = await api('backups'); } catch { baks = []; } if ($('baklist')) $('baklist').innerHTML = bakList(); }
+  if (pf === 'saves') { try { baks = await api('backups'); } catch { baks = []; } if ($('savelist')) $('savelist').innerHTML = bakList(true); }
+  if (pf === 'rettung') loadAside();
+  if (pf === 'shots' && shots) drawShots(shots.D);
+  if (pf === 'designs' && designs) drawDesigns(designs.D);
 }
 /* Löschende Knöpfe fragen einmal nach. */
 const sure = (b, t) => { if (b.dataset.sure) return true; b.dataset.sure = 1; b.textContent = t; b.classList.add('go'); return false; };
@@ -281,10 +372,20 @@ async function work(b, f) {
   if (working) return;
   working = true; const all = [...document.querySelectorAll('.box button, [data-a=next], [data-a=prev]')].filter(x => !x.disabled); all.forEach(x => { x.disabled = true; });
   if ($('nout')) $('nout').innerHTML = '';
-  try { await f(); } catch (e) { say('nout', false, e.message); if (e.code) await showFix(e.code); }
+  try { await idle; await f(); } catch (e) { say('nout', false, e.message); if (e.code === 'weg') { wl = null; if ($('src')) drawSrc(); } else if (e.code) await showFix(e.code); }
   working = false; all.forEach(x => { x.disabled = false; });
   if ($('must')) document.querySelector('[data-a=next]').disabled = !$('must').hidden;
-  if (skipped) { skipped = false; render(true); }
+  if (skipped) { skipped = false; render(true); } else if ($('nout')?.innerHTML && !$('nout').querySelector('.ready')) $('nout').scrollIntoView({ block: 'nearest' });
+}
+/* Vorschaubilder kommen nacheinander, und nur solange nichts anderes die Karte oder das WLAN braucht. */
+let idle = Promise.resolve(), lazyRun = 0;
+async function lazy(list, f) {
+  const run = ++lazyRun;
+  for (const x of list) {
+    while (working) await new Promise(r => setTimeout(r, 150));
+    if (run !== lazyRun) return;
+    let gone = false; idle = f(x).catch(e => { gone = e.code === 'weg'; }); await idle; if (gone) return;
+  }
 }
 const busyMsg = t => { if ($('nout')) $('nout').innerHTML = `<p style="margin-top:12px">${t}</p>`; };
 async function pickCard() {
@@ -328,8 +429,11 @@ function pace() {
   };
 }
 async function runJob(kind, D, Dir) {
-  const eta = pace();
   await api('job', { Kind: kind, D: D?.letter || '', Dir, Owner: ROOT.cur });
+  return watchJob('Karte nicht herausziehen.');
+}
+async function watchJob(warn) {
+  const eta = pace();
   busyMsg('Dateien werden gelesen …');
   for (;;) {
     await new Promise(r => setTimeout(r, 400));
@@ -337,7 +441,7 @@ async function runJob(kind, D, Dir) {
     if (!j.run) { if (j.err) throw new Error(j.err); return j; }
     if ($('nout') && j.total) {
       if (!$('jbar')) $('nout').innerHTML = '<p style="margin-top:12px"><progress id="jbar" max="100" style="width:100%"></progress></p><p id="jtxt" class="meta"></p><p><button id="jstop">Abbrechen</button></p>';
-      $('jbar').value = pc; $('jtxt').innerHTML = `${pc} %, ${gb(j.done)} von ${gb(j.total)}. Karte nicht herausziehen.${eta(j.done, j.total)}`;
+      $('jbar').value = pc; $('jtxt').innerHTML = `${pc} %, ${gb(j.done)} von ${gb(j.total)}. ${warn}${eta(j.done, j.total)}`;
       $('jstop').onclick = () => { $('jstop').disabled = true; api('stop', {}); };
     }
   }
@@ -349,8 +453,8 @@ let wq = null; // Dateien, die auf eine Antwort wegen Überschreiben warten
 const wsize = n => n < 1000 ? n + ' B' : n < 1e6 ? Math.round(n / 1000) + ' KB' : gb(n);
 const wtime = t => /^\d{14}$/.test(t) && t > '2001' ? `${t.slice(6, 8)}.${t.slice(4, 6)}.${t.slice(0, 4)}` : '';
 const wjoin = n => (wl.dir === '/' ? '' : wl.dir) + '/' + n;
-const wlForm = () => `<div class="two"><div class="box"><h3>So verbindest du dich</h3><ol style="margin:10px 0 0;padding-left:20px"><li>Schalte am 3DS das WLAN ein. Computer und 3DS müssen im selben Netz sein.</li><li>Öffne auf dem 3DS die App <b>ftpd</b> und lass sie offen.</li><li>Tippe die IP-Adresse ab, die ftpd oben anzeigt. Die Zahl hinter dem Doppelpunkt kannst du weglassen.</li></ol></div>
-  <div><form id="wf"><label for="wip" style="display:block;margin-bottom:6px;font-weight:700">IP-Adresse aus ftpd</label><input type="text" id="wip" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.178.25" value="${esc(ROOT.ftp || '')}"><div class="row" style="margin-top:12px"><button class="go">Verbinden</button></div></form><div id="nout" role="status"></div><p class="meta" style="margin-top:14px">ftpd fehlt noch? Du findest es unter <a href="#pflege">Pflege</a> bei „Homebrew“.</p></div></div>`;
+const wlForm = () => `<div class="two"><div class="box"><h3>So verbindest du dich</h3><ol style="margin:10px 0 0;padding-left:20px"><li>Schalte am 3DS das WLAN ein. Computer und 3DS müssen im selben Netz sein.</li><li>Öffne auf dem 3DS die App <b>ftpd</b> und lass sie offen.</li><li>Klicke auf <b>3DS suchen</b>. Der Assistent findet die Konsole selbst.</li></ol><div class="row" style="margin-top:14px"><button class="go" data-a="wfind">3DS suchen</button></div><div id="wfound" role="status"></div></div>
+  <div><form id="wf"><label for="wip" style="display:block;margin-bottom:6px;font-weight:700">Oder IP-Adresse aus ftpd eintippen</label><input type="text" id="wip" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.178.25" value="${esc(ROOT.ftp || '')}"><div class="row" style="margin-top:12px"><button>Verbinden</button></div></form><div id="nout" role="status"></div><p class="meta" style="margin-top:14px">ftpd fehlt noch? Du findest es unter <a href="#pflege">Pflege</a> bei „Homebrew“.</p></div></div>`;
 const wlPath = () => { const p = wl.dir.split('/').filter(Boolean); return ['<button data-a="wgo" data-v="/">SD-Karte</button>', ...p.map((n, i) => `<button data-a="wgo" data-v="${esc('/' + p.slice(0, i + 1).join('/'))}">${esc(n)}</button>`)].join('<span aria-hidden="true">/</span>'); };
 const wlRows = () => wl.list.length ? wl.list.map((e, i) => `<li><input type="checkbox" class="tick" data-wp="${i}" aria-label="${esc(e.name)}"${wl.pick.has(e.name) ? ' checked' : ''}><span>${e.dir ? `<button data-a="wgo" data-v="${esc(wjoin(e.name))}" class="wd">${esc(e.name)}</button>` : esc(e.name)}</span><small>${e.dir ? 'Ordner' : wsize(e.size)}</small><small>${wtime(e.time)}</small></li>`).join('') : '<li class="meta">Dieser Ordner ist leer.</li>';
 const wlView = () => `<div class="row"><b>Verbunden mit ${esc(wl.addr)}</b><button data-a="woff">Trennen</button></div>
@@ -371,10 +475,9 @@ async function wlRun(f) {
   if (err) say('nout', false, err.message); else if (ok) say('nout', true, ok);
 }
 const wlConnect = a => wlRun(async () => {
-  busyMsg('Verbindung wird aufgebaut …');
-  await api('ftp/connect', { Addr: a }); wl = { addr: a, dir: '/', list: [], pick: new Set() };
-  ROOT.ftp = a; save(); await wlLoad('/');
+  busyMsg('Verbindung wird aufgebaut …'); await wlOpen(a);
 });
+const wlOpen = async a => { await api('ftp/connect', { Addr: a }); wl = { addr: a, dir: '/', list: [], pick: new Set() }; ROOT.ftp = a; save(); await wlLoad('/'); };
 /* Eine Datei über XHR, weil fetch keinen Fortschritt beim Hochladen meldet. */
 const wlPut = (f, rel, dir, prog, hold) => new Promise((ok, no) => {
   const x = new XMLHttpRequest(); hold(x);
@@ -762,6 +865,8 @@ function track() {
   const cur = plan.cards.find(c => c.id === S.i)?.ch;
   $('track').innerHTML = plan.chapters.map((h, k) => { const a = h.cards.filter(x => !x.end), d = a.filter(x => S.done[x.id]).length; return `<button data-a="jump" data-v="${h.cards[0].id}"${k === cur ? ' aria-current="step"' : ''}><i><b style="width:${d / a.length * 100}%"></b></i>${h.name}, ${d} von ${a.length}</button>`; }).join('');
 }
+const bigPic = u => { $('dimg').src = u; $('dimg').alt = 'Bildschirmfoto, vergrößert'; $('dlg').showModal(); };
+let many = null;
 const to = s => { S.s = s; save(); render(true); };
 const ACT = {
   to,
@@ -791,7 +896,7 @@ const ACT = {
     if (v === 'hilfe') return void (location.hash = '#hilfe');
     ACT.jump(v === 'files' ? plan.cards.find(x => COPY[x.check] && x.check !== 'finalize').id : v);
   },
-  pic: v => { $('dimg').src = 'img/' + v; $('dimg').alt = 'Bildschirmfoto, vergrößert'; $('dlg').showModal(); },
+  pic: v => bigPic('img/' + v),
   sd: async v => {
     if (!NAT) return $('sdin').click();
     await loadDrives(); const D = drv.find(d => d.letter === sel);
@@ -888,6 +993,42 @@ const ACT = {
   conadd: () => { save(); const id = 'k' + Date.now().toString(36); ROOT.items.push({ id, name: `Konsole ${ROOT.items.length + 1}`, state: blank() }); useCon(id); save(); if (view() === 'pflege') render(); else { location.hash = '#anleitung'; render(true); } },
   condrop: (id, b) => { if (!sure(b, 'Wirklich? Ihr Fortschritt wird gelöscht.')) return; const was = ROOT.cur; ROOT.items = ROOT.items.filter(x => x.id !== id); useCon(was === id ? ROOT.items[0].id : was); save(); render(); },
   wgo: v => wlRun(async () => { await wlLoad(v); }),
+  wfind: () => wlRun(async () => {
+    busyMsg('Dein 3DS wird im WLAN gesucht …');
+    const l = await api('ftp/find', { Addr: ROOT.ftp || '' });
+    if (!l.length) throw new Error(NOFTP);
+    if (l.length === 1) return void await wlOpen(l[0]);
+    many = l;
+  }).then(() => { if (many && $('wfound')) $('wfound').innerHTML = `<p style="margin-top:12px">Mehrere Geräte gefunden. Welche Adresse zeigt dein 3DS?</p><div class="row" style="margin-top:8px">${many.map(a => b2('wto', a, esc(a))).join('')}</div>`; many = null; }),
+  wto: a => wlConnect(a),
+  appold: () => { for (const a of apps) if (a.old && $('a-' + a.key)) $('a-' + a.key).checked = true; $('applist').parentElement.querySelector('[data-a=apps]').scrollIntoView({ block: 'center' }); },
+  totool: v => { tool = v; location.hash = '#sd-check'; },
+  rescue: (act, b) => work(b, async () => { const D = await pickCard(), m = await api('rescue', { D: D.letter, Keys: [act] }); if ($('aside')) $('aside').innerHTML = ''; try { await ejectNow(D, m); } finally { await loadAside(); } }),
+  pretendo: (_, b) => work(b, async () => {
+    const D = await pickCard(); busyMsg('Nimbus wird geladen und kopiert. Karte nicht herausziehen …');
+    await ejectNow(D, await api('pretendo/set', { D: D.letter }));
+  }),
+  saveget: (_, b) => work(b, async () => {
+    const Dir = $('dst').value; if (!Dir) throw new Error('Es gibt kein Laufwerk für die Sicherung.');
+    const D = await pickSrc(); busyMsg('Spielstände werden gesucht …');
+    await api('saves/get', { D, Dir, Owner: ROOT.cur }); const j = await watchJob(dataWarn(D));
+    await loadPflege(); say('nout', true, j.msg); folderBtn(j.dir);
+  }),
+  saveput: (i, b) => work(b, async () => { const D = await pickSrc(); await api('saves/put', { D, Dir: baks[i].dir }); say('nout', true, (await watchJob(dataWarn(D))).msg); }),
+  shotload: (_, b) => work(b, async () => {
+    const D = await pickSrc(); busyMsg('Bilder werden gesucht …');
+    shots = await api('shots', { D }); shots.D = D; shotN = 12; shotPick.clear(); $('nout').innerHTML = ''; drawShots(D);
+  }),
+  shotmore: () => { shotN += 24; drawShots(shots.D); },
+  shotbig: i => { if (shots[i].img) bigPic(shots[i].img); },
+  shotsave: (v, b) => work(b, async () => {
+    const D = shots.D; if (D === 'wlan') await pickSrc();
+    await api('shots/save', { D, Names: v === 'all' ? [] : [...shotPick], Split: split }); say('nout', true, (await watchJob(dataWarn(D))).msg); folderBtn();
+  }),
+  dload: (_, b) => work(b, async () => { const D = await pickSrc(); busyMsg('Designs werden gesucht …'); await loadDesigns(D); $('nout').innerHTML = ''; }),
+  dpick: () => { $('dfile').value = ''; $('dfile').click(); },
+  dbig: i => bigPic(designs[i].img),
+  ddel: (i, b) => { if (sure(b, 'Wirklich löschen?')) work(b, async () => { const d = designs[i], D = designs.D; await api('design/del', { D, P: d.p }); designs.splice(i, 1); drawDesigns(D); say('nout', true, `„${d.name}“ ist gelöscht.`); }); },
   woff: async () => { await api('ftp/connect', {}).catch(() => {}); wl = null; wlDraw(); },
   wpick: v => { $(v).value = ''; $(v).click(); },
   wover: v => { const w = wq; wq = null; if (v === 'no' || !w) return wlDraw(); wlRun(() => wlSend(v === 'all' ? w.l : w.l.filter(x => !w.twice.has(x.rel)))); },
@@ -919,7 +1060,11 @@ document.addEventListener('change', async e => {
   if (e.target.dataset.wp) { const n = wl.list[e.target.dataset.wp].name; if (e.target.checked) wl.pick.add(n); else wl.pick.delete(n); if (!working) $('wsel').innerHTML = wlSel(); return; }
   if (e.target.id === 'wfiles' || e.target.id === 'wdir') { wlUp([...e.target.files].map(f => ({ f, rel: f.webkitRelativePath || f.name }))); return; }
   if (e.target.dataset.look) { setLook({ [e.target.dataset.look]: 'own', [e.target.dataset.f]: e.target.value }); save(); render(); return; }
-  if (e.target.id === 'drv') { sel = e.target.value; if (view() === 'pflege' && pf === 'apps' && !working) loadPflege(); return; }
+  if (e.target.id === 'drv') { sel = e.target.value; if (view() === 'pflege' && ['apps', 'rettung'].includes(pf) && !working) loadPflege(); return; }
+  if (e.target.id === 'src') { src = e.target.value; if (src !== 'wlan') sel = src; shots = designs = null; lazyRun++; for (const k of ['shots', 'designs']) if ($(k)) $(k).innerHTML = ''; drawSrc(); return; }
+  if (e.target.id === 'split') { split = e.target.checked; return; }
+  if (e.target.dataset.shot) { const n = shots[e.target.dataset.shot].name; if (e.target.checked) shotPick.add(n); else shotPick.delete(n); $('shp').disabled = !shotPick.size; return; }
+  if (e.target.id === 'dfile') { addDesigns([...e.target.files]); return; }
   if (e.target.dataset.app) return;
   if (e.target.dataset.con) { const x = ROOT.items.find(k => k.id === e.target.dataset.con), n = e.target.value.trim(); if (n) x.name = n; save(); render(); return; }
   if (e.target.dataset.own) { const b = baks[e.target.dataset.own]; api('backup', { Dir: b.dir, Act: 'own', Owner: e.target.value }).then(loadPflege).catch(x => say('nout', false, x.message)); return; }
@@ -966,6 +1111,6 @@ if (NAT) { // eingesteckte Karten erscheinen von selbst
   document.querySelector('nav').insertAdjacentHTML('beforeend', `<button data-a="lang" data-v="${NAT.lang === 'en' ? 'de' : 'en'}" class="lang">${NAT.lang === 'en' ? 'Deutsch' : 'English'}</button>`);
   if (NAT.own) document.querySelector('header').insertAdjacentHTML('afterend', `<p class="box bad" style="margin:0;border-radius:0"><b>Der Assistent läuft gerade von ${esc(NAT.own)}:, einer Karte oder einem Stick.</b> Dieses Laufwerk bietet er deshalb nicht an. Kopiere den ganzen Ordner auf die Festplatte und starte ihn dort.</p>`);
   checkUpdates().then(() => { if (!working && (comps.some(c => c.new) || self?.new || view() === 'hilfe')) render(); });
-  setInterval(() => { if (!working && $('drv') && document.activeElement !== $('drv') && !document.hidden) loadDrives(); }, 3000);
+  setInterval(() => { if (!working && ($('drv') || $('src')) && ![$('drv'), $('src')].includes(document.activeElement) && !document.hidden) loadDrives(); }, 3000);
 }
 }

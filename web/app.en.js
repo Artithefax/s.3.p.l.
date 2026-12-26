@@ -116,7 +116,9 @@ async function loadDrives() {
   const was = JSON.stringify(drv), old = sel;
   try { drv = await api('drives'); } catch { drv = []; }
   if (!drv.some(d => d.letter === sel)) { const c = drv.filter(d => d.is3ds); sel = c.length === 1 ? c[0].letter : ''; }
-  if ($('drv') && (was !== JSON.stringify(drv) || old !== sel)) $('drv').innerHTML = drvOpts();
+  if (was === JSON.stringify(drv) && old === sel) return;
+  if ($('drv')) $('drv').innerHTML = drvOpts();
+  if ($('src')) drawSrc();
 }
 const note = t => { if (!NAT) return; S.log = [...(S.log || []), `${new Date().toLocaleTimeString('en-GB')} [${view() === 'anleitung' ? S.s === 'go' ? S.i : S.s : view()}] ${t}`].slice(-40); save(); };
 const say = (id, ok, t) => { note((ok ? 'OK: ' : 'ERROR: ') + t);  if ($(id)) $(id).innerHTML = `<p class="box ${ok ? '' : 'bad'}" style="margin-top:12px">${ok ? '' : '<b>That did not work.</b> '}${esc(t)}</p>${ok ? '' : '<p style="margin-top:8px"><button data-a="report">Create error report</button></p>'}`; };
@@ -254,17 +256,102 @@ function careList(c) {
   l.push(row(c.free >= 1e9, 'Free space', gb(c.free) + ' free'));
   return `<ul class="chk" style="margin-top:18px">${l.join('')}</ul>`;
 }
-const appList = () => !apps ? '<p>Looking for programs …</p>' : `<ul class="steps">${apps.map(a => `<li><label for="a-${a.key}"><input type="checkbox" id="a-${a.key}" data-app="${a.key}"${a.err ? ' disabled' : ''}><div><span><b>${esc(a.name)}</b> ${esc(a.latest.replace(/^v/, ''))}</span><ul><li>${APPDESC[a.key]}</li>${a.onCard ? '<li>Already on the card. Selecting it replaces it with the latest version.</li>' : HASALREADY.includes(a.key) ? '<li>The setup helper already installs this during modding.</li>' : ''}${a.err ? `<li>${esc(a.err)}</li>` : ''}<li><a href="${esc(a.repo)}">Program page</a></li></ul></div></label></li>`).join('')}</ul>`;
-const bakList = () => baks.length ? baks.map((b, i) => `<div class="box"><h3>${b.kind === 'sd' ? 'SD card' : 'Console system'}, ${esc(when(b.time))}</h3><p>${gb(b.bytes)}, ${b.count} entries. ${ROOT.items.length > 1 ? `Belongs to: <select data-own="${i}" aria-label="Console">${conName(b.owner) ? '' : '<option value="">no console</option>'}${ROOT.items.map(x => `<option value="${x.id}"${x.id === b.owner ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}</p><p class="meta" style="overflow-wrap:anywhere">${esc(b.dir)}</p><div class="row" style="margin-top:12px">${b2('bak', 'verify:' + i, 'Check')}${b2('bak', (b.kind === 'sd' ? 'restore:' : 'gm9back:') + i, 'Copy back to the card')}${b2('bakopen', i, 'Open folder')}${b2('bakdrop', i, 'Delete')}</div></div>`).join('') : '<p>No backup yet. You can create one under “SD card”.</p>';
+const appList = () => !apps ? '<p>Looking for programs …</p>' : `<ul class="steps">${apps.map(a => `<li><label for="a-${a.key}"><input type="checkbox" id="a-${a.key}" data-app="${a.key}"${a.err ? ' disabled' : ''}><div><span><b>${esc(a.name)}</b> ${esc(a.latest.replace(/^v/, ''))}</span><ul><li>${APPDESC[a.key]}</li>${a.old ? `<li><b class="new">Newer version available.</b> ${a.have ? `The card has ${esc(a.have.replace(/^v/, ''))}.` : 'The card has a different version.'}</li>` : a.have ? '<li>The latest version is already on the card.</li>' : a.onCard ? '<li>Already on the card. Selecting it replaces it with the latest version.</li>' : HASALREADY.includes(a.key) ? '<li>The setup helper already installs this during modding.</li>' : ''}${a.err ? `<li>${esc(a.err)}</li>` : ''}<li><a href="${esc(a.repo)}">Program page</a></li></ul></div></label></li>`).join('')}</ul>${apps.some(a => a.old) ? `<div class="box" style="margin-top:12px"><b>Newer versions for your programs: ${apps.filter(a => a.old).length}</b><div class="row" style="margin-top:12px"><button data-a="appold">Tick the outdated ones</button></div></div>` : ''}`;
+const bakList = (saves = false) => baks.some(b => (b.kind === 'saves') === saves) ? baks.map((b, i) => (b.kind === 'saves') !== saves ? '' : `<div class="box"><h3>${saves ? 'Saves' : b.kind === 'sd' ? 'SD card' : 'Console system'}, ${esc(when(b.time))}</h3><p>${gb(b.bytes)}, ${b.count} entries. ${ROOT.items.length > 1 ? `Belongs to: <select data-own="${i}" aria-label="Console">${conName(b.owner) ? '' : '<option value="">no console</option>'}${ROOT.items.map(x => `<option value="${x.id}"${x.id === b.owner ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}</p><p class="meta" style="overflow-wrap:anywhere">${esc(b.dir)}</p><div class="row" style="margin-top:12px">${b2('bak', 'verify:' + i, 'Check')}${saves ? b2('saveput', i, 'Put back on the 3DS') : b2('bak', (b.kind === 'sd' ? 'restore:' : 'gm9back:') + i, 'Copy back to the card')}${b2('bakopen', i, 'Open folder')}${b2('bakdrop', i, 'Delete')}</div></div>`).join('') : saves ? '<p>No saves backed up yet.</p>' : '<p>No backup yet. You can create one under “SD card”.</p>';
 const MOVE = [
   ['Back up the old card', () => panel('Back up the old card', 'Turn the console off and put the old card into the computer. The assistant copies everything and verifies every file. Nothing changes on the old card.', goBtn('job', 'backup', 'Back up now'), destPick())],
   ['Format the new card', () => `<div class="box"><h3>Format the new card</h3><p>Now insert the new card. Up to 128 GB is good.</p>${fmtBox()}</div><details><summary>Also test the card thoroughly (recommended for cheap cards)</summary><div>${testBox()}</div></details>`],
   ['Transfer the contents', () => restoreBox()],
   ['Try it out', () => '<div class="box"><ul><li>Insert the new card into the console and turn it on.</li><li>If your games, saves and themes are there, the move is finished.</li><li>If something is wrong, go back to the old card. Everything on it is unchanged.</li></ul><p style="margin-top:12px">From then on, only use the new card. The contents of both cards cannot be merged later.</p></div>'],
 ];
+/* ---------- Karte oder WLAN: Spielstände, Screenshots und Designs gehen über beides ---------- */
+let src = '', shots = null, shotN = 12, shotPick = new Set(), split = false, designs = null;
+const srcNow = () => src === 'wlan' || !drv.length ? 'wlan' : drv.some(d => d.letter === src) ? src : sel || (drv.length === 1 ? drv[0].letter : '');
+const srcOpts = () => { const n = srcNow(); return (n ? '' : '<option value="">Please choose</option>') + drv.map(d => `<option value="${d.letter}"${d.letter === n ? ' selected' : ''}>${esc(`SD card ${d.letter}: ${d.label || 'Removable drive'}, ${gb(d.total)}`)}</option>`).join('') + `<option value="wlan"${n === 'wlan' ? ' selected' : ''}>${wl ? `3DS on Wi-Fi (${esc(wl.addr)})` : '3DS on Wi-Fi'}</option>`; };
+const srcTip = () => srcNow() === 'wlan' ? 'Open the ftpd app on the 3DS and keep it open. The assistant finds the console by itself.' : 'The card is in the computer.';
+const srcPanel = (h, t, btn, more = '') => `<div class="box"><h3>${h}</h3><p>${t}</p><div class="row" style="margin-top:12px"><label for="src" class="meta">Source</label><select id="src">${srcOpts()}</select></div><p class="meta" id="srct" style="margin-top:8px">${srcTip()}</p>${more}<div class="row" style="margin-top:12px">${btn}<button data-a="eject" id="srcej"${srcNow() === 'wlan' ? ' hidden' : ''}>Eject card</button></div><div id="nout" role="status"></div></div>`;
+function drawSrc() { if (document.activeElement !== $('src')) $('src').innerHTML = srcOpts(); $('srct').textContent = srcTip(); $('srcej').hidden = srcNow() === 'wlan'; }
+async function pickSrc() {
+  await loadDrives(); const n = srcNow();
+  if (!n) throw new Error('Choose the SD card first.');
+  if (n !== 'wlan') { sel = n; return n; }
+  if (!wl) {
+    busyMsg('Looking for your 3DS on the Wi-Fi …');
+    const l = await api('ftp/find', { Addr: ROOT.ftp || '' });
+    if (l.length !== 1) throw new Error(l.length ? 'There are several devices with ftpd on the Wi-Fi. Connect to the right one under “Wi-Fi” at the top.' : NOFTP);
+    await wlOpen(l[0]); drawSrc();
+  }
+  return 'wlan';
+}
+const NOFTP = 'No 3DS found. Open the ftpd app on the console and keep it open. Computer and 3DS must be on the same Wi-Fi.';
+const dataWarn = D => D === 'wlan' ? 'Keep ftpd open on the 3DS.' : 'Do not remove the card.';
+async function raw(path, file) {
+  const x = await fetch('/api/' + path, { method: 'POST', headers: { 'X-Key': NAT.key }, body: file }), j = await x.json();
+  if (!x.ok) throw Object.assign(new Error(j.error || 'Unknown error'), { code: j.code }); return j;
+}
+const folderBtn = dir => { const p = document.createElement('p'); p.style.marginTop = '8px'; const o = document.createElement('button'); o.textContent = 'Open folder'; o.onclick = () => dir ? api('show', { Dir: dir }) : api('ftp/show', {}); p.append(o); $('nout')?.append(p); };
+/* Screenshots */
+const shotTile = (s, i) => `<figure><button data-a="shotbig" data-v="${i}" aria-label="Enlarge image" id="sh${i}">${s.img ? `<img src="${s.img}" alt="">` : `<span class="meta">${s.err ? 'Not readable' : 'Loading …'}</span>`}</button><label><input type="checkbox" class="tick" data-shot="${i}"${shotPick.has(s.name) ? ' checked' : ''}><span>${esc(shotName(s.name))}</span></label></figure>`;
+const shotName = n => { const m = n.match(/(\d{4})-(\d\d)-(\d\d)[_ ](\d\d)-(\d\d)/); return m ? `${m[3]}.${m[2]}.${m[1]}, ${m[4]}:${m[5]}` : n; };
+const shotView = () => !shots ? '' : !shots.length ? '<p>There are no screenshots on the card yet. Open the Rosalina menu in a game and choose “Take screenshot”.</p>'
+  : `<div class="row"><button class="go" data-a="shotsave" data-v="all">Save all (${shots.length})</button><button data-a="shotsave" data-v="pick" id="shp"${shotPick.size ? '' : ' disabled'}>Save selected</button><label class="row"><input type="checkbox" class="tick" id="split"${split ? ' checked' : ''}><span>Save both screens separately</span></label></div><div class="gal">${shots.slice(0, shotN).map(shotTile).join('')}</div>${shots.length > shotN ? `<div class="row"><button data-a="shotmore">Show more</button><span class="meta">${shotN} by ${shots.length}</span></div>` : ''}`;
+function drawShots(D) {
+  if (!$('shots')) return;
+  $('shots').innerHTML = shotView(); if (!shots) return;
+  lazy(shots.slice(0, shotN).filter(s => !s.img && !s.err), async s => {
+    if (pf !== 'shots' || !$('shots')) return;
+    try { s.img = await api('shot', { D, Names: s.files }); } catch (e) { if (e.code === 'weg') throw e; s.err = 1; }
+    const i = shots.indexOf(s); if ($('sh' + i)) $('sh' + i).innerHTML = s.img ? `<img src="${s.img}" alt="">` : '<span class="meta">Not readable</span>';
+  });
+}
+/* Designs */
+const dCard = (d, i) => `<div class="box" id="ds${i}"><div class="dprev">${d.img ? `<button data-a="dbig" data-v="${i}" aria-label="Enlarge image"><img src="${esc(d.img)}" alt=""></button>` : `<span class="meta">${d.ok ? 'No preview' : d.err ? esc(d.err) : 'Loading …'}</span>`}</div><h3>${esc(d.name)}</h3><p class="meta">${[d.author && `by ${esc(d.author)}`, d.music ? 'with music' : '', d.size ? wsize(d.size) : ''].filter(Boolean).join(', ')}</p>${d.desc && d.desc !== d.name ? `<p>${esc(d.desc)}</p>` : ''}<div class="row" style="margin-top:10px">${b2('ddel', i, 'Delete')}</div></div>`;
+const dView = () => !designs ? '' : !designs.length ? '<p>There are no themes or splash screens on the card yet.</p>' : [['theme', 'Themes'], ['splash', 'Splash screens']].map(([k, t]) => designs.some(d => d.kind === k) ? `<h3>${t}</h3><div class="gal wide">${designs.map((d, i) => d.kind === k ? dCard(d, i) : '').join('')}</div>` : '').join('');
+function drawDesigns(D) {
+  if (!$('designs')) return;
+  $('designs').innerHTML = dView(); if (!designs) return;
+  lazy(designs.filter(d => !d.ok && !d.err), async d => {
+    if (pf !== 'designs' || !$('designs')) return;
+    try { const x = await api('design', { D, P: d.p }); Object.assign(d, x, { kind: d.kind, name: x.name || d.name, ok: 1 }); } catch (e) { if (e.code === 'weg') throw e; d.err = e.message; }
+    const i = designs.indexOf(d); if ($('ds' + i)) $('ds' + i).outerHTML = dCard(d, i);
+  });
+}
+const addDesigns = l => l.length && work(null, async () => {
+  const D = await pickSrc(), ok = [], bad = [];
+  for (const f of l) {
+    busyMsg(`“${esc(f.name)}” is being checked and copied …`);
+    try { await raw(`design/put?d=${D}&name=${encodeURIComponent(f.name)}`, f); ok.push(f.name); } catch (e) { if (e.code) throw e; bad.push(`${f.name}: ${e.message}`); }
+  }
+  await loadDesigns(D);
+  if (bad.length) throw new Error((ok.length ? `Copied: ${ok.length}. ` : '') + bad.join(' '));
+  say('nout', true, `Done. Copied: ${ok.length}. Open Anemone3DS on the 3DS to turn them on.`);
+});
+const loadDesigns = async D => { designs = await api('designs', { D }); designs.D = D; drawDesigns(D); };
+/* Rettung */
+const RESCUE = [
+  ['The LED flashes white, pink or red, then the console turns off', ['The boot file `boot.firm` is missing or damaged. The assistant puts a new one on the card.', 'If pink or red keeps coming back out of the blue, the memory of the console may be failing: [test in the wiki](https://wiki.hacks.guide/wiki/3DS:Hardware_test).'], () => b2('copy', 'restore', 'Renew boot file')],
+  ['The screen stays black, the blue light is on', ['**1.** Power off, reinsert the SD card and power on again.', '**2.** Take out the game cartridge, power on and wait up to ten minutes.', '**3.** Set the `Nintendo 3DS` folder aside with the first button and see if the console boots.', '**4.** If it boots, the problem is inside that folder. Bring it back and then reset the HOME Menu data. Your games stay, only the arrangement of the icons is lost.', '**5.** If it does not boot, hold {L} + {R} + {Up} + {A} while powering on. If the system update appears, run it.', '**6.** If nothing helps, [CTRTransfer](' + G + 'ctrtransfer) is the last resort. Ask on [Discord](' + DISCORD + ').'], () => b2('rescue', 'n3ds-off', 'Set Nintendo 3DS folder aside') + b2('rescue', 'home', 'Reset HOME Menu')],
+  ['The HOME Menu has been crashing since I used a theme', ['The assistant sets the theme data aside. The console then starts with its normal look.', 'If that does not help, reset the HOME Menu as well.'], () => b2('rescue', 'theme', 'Reset theme data') + b2('rescue', 'home', 'Reset HOME Menu')],
+  ['“Failed to apply 1 FIRM patch(es)” or “Current process: pm”', ['Luma3DS is too old for your system version. The assistant installs the latest version.'], () => b2('copy', 'restore', 'Renew Luma3DS')],
+  ['Games or programs are missing', ['Hold {Select} while powering on and read the yellow text at the bottom.', '**Booted from CTRNAND via B9S:** The console does not read the card. Renew the boot file and test the card.', '**Booted from SD via B9S:** The card is being read. Do not delete anything, follow the [wiki page](https://wiki.hacks.guide/wiki/3DS:Missing_Titles).'], () => b2('copy', 'restore', 'Renew boot file') + b2('totool', 'test', 'Test card')],
+  ['Blue screen “BOOTROM ERROR”', ['Wait five minutes first. Sometimes it is only a splash screen that looks like an error.', 'If it stays, the SD card cannot help. You usually need an ntrboot cartridge, or the hardware is faulty. Ask on [Discord](' + DISCORD + ').'], () => ''],
+  ['“Unable to mount CTRNAND” or the system is damaged', ['If you backed up the system while modding, put the backup back into `gm9/backups`. GodMode9 can restore it on the console.', 'Restoring overwrites the internal memory. Get help with it on [Discord](' + DISCORD + ') and only use the backup of this exact console.', 'Without a backup, this often helps: [CTRTransfer](' + G + 'ctrtransfer).'], () => b2('pf', 'backups', 'To the backups')],
+];
+const asideBox = s => s && (s.off || s.home || s.theme) ? `<div class="box"><h3>Currently set aside</h3><div class="row" style="margin-top:12px">${s.off ? b2('rescue', 'n3ds-on', 'Bring back Nintendo 3DS folder') : ''}${s.home ? b2('rescue', 'home-back', 'Bring back old HOME Menu data') : ''}${s.theme ? b2('rescue', 'theme-back', 'Bring back old theme data') : ''}</div></div>` : '';
+async function loadAside() { let s = null; if (sel) try { s = await api('rescue', { D: sel }); } catch {} if ($('aside')) $('aside').innerHTML = asideBox(s); }
+/* Pretendo */
+const olist = l => `<ol class="ol">${l.map(x => `<li>${md(x)}</li>`).join('')}</ol>`;
 const PF = {
   wartung: ['Maintenance', () => `<p>For consoles that are already modded. The assistant checks what is missing or outdated on the card.</p>${panel('Check card', 'Checking changes nothing.', goBtn('care', '', 'Check card'))}<div id="cout"></div>`],
   apps: ['Homebrew', () => `<p>The programs come directly from their developers on GitHub. On the console, start them from the Homebrew Launcher.</p><div id="applist">${appList()}</div>${panel('Copy to the card', 'Downloads the selected programs and puts them into the 3ds folder.', goBtn('apps', '', 'Copy selected'))}`],
+  rettung: ['Rescue', () => `<p>The console no longer starts properly? Choose what it does. Nothing is deleted, the assistant only sets data aside.</p>${panel('SD card of the console', 'Power off the console and put its card into the computer.', '')}<div id="aside"></div><div>${RESCUE.map(([q, a, b]) => `<details><summary>${esc(q)}</summary><div><ul${a[0].startsWith('**1.') ? ' style="list-style:none;padding:0"' : ''}>${a.map(x => `<li>${md(x)}</li>`).join('')}</ul>${b() ? `<div class="row" style="margin-top:12px">${b()}</div>` : ''}</div></details>`).join('')}</div>`],
+  saves: ['Saves', () => `<p>This way your saves survive even a broken card. The program Checkpoint helps with this on the 3DS, it is already installed after modding.</p><div class="box"><h3>First on the 3DS</h3>${olist(['Open **Checkpoint** and choose a game. Hold {Y} for two seconds to select all of them.', 'Press {L} to make a new copy. Repeat this whenever you have achieved something important.'])}</div>${srcPanel('Copy to the computer', 'Copies all backups from Checkpoint and verifies them. Earlier backups are kept.', goBtn('saveget', '', 'Back up saves'), destPick())}<h3>History</h3><div id="savelist" style="display:grid;gap:16px">${bakList(true)}</div><p class="meta">${md('After putting them back, open Checkpoint on the 3DS, choose the game and the copy and press {R}. Only then is the old save back.')}</p>`],
+  shots: ['Screenshots', () => `<p>${md('You take pictures on the 3DS with {L} + {Down} + {Select} and then “Take screenshot”.')}</p>${srcPanel('View screenshots', 'They are saved as PNG under Downloads in the folder 3DS, Screenshots.', goBtn('shotload', '', 'Show pictures'))}<div id="shots" class="stack">${shotView()}</div>`],
+  designs: ['Themes', () => `<p>${md('You can find themes and splash screens on [Theme Plaza](https://themeplaza.art/), for example. Download the ZIP file there, the assistant checks it and puts it in the right place.')}</p>${srcPanel('Themes on the card', 'You turn them on with the program Anemone3DS on the 3DS.', goBtn('dload', '', 'Show themes') + '<button data-a="dpick">Add ZIP files</button><input type="file" id="dfile" accept=".zip" multiple hidden>')}<div id="designs" class="stack">${dView()}</div>`],
+  pretendo: ['Play online', () => `<p>${md('Nintendo has shut down its servers. [Pretendo](https://pretendo.network/) is a free replacement made by fans. Not every game works yet, a [list](https://pretendo.network/progress) shows the progress.')}</p>${panel('1. Prepare the card', 'Downloads the program Nimbus, puts it on the card and adjusts Luma3DS. If Luma3DS is too old, it is renewed as well.', goBtn('pretendo', '', 'Prepare now'))}
+    <div class="box"><h3>2. Switch over on the console</h3>${olist(['Insert the card. Hold {Select} and power on the console. **Enable loading external FIRMs and modules** and **Enable game patching** must have a cross. Press {Start} to save.', 'Open the **Homebrew Launcher** and start **Nimbus**.', 'Choose **Pretendo** and press {Start} so that the console restarts.', 'Hold {L} + {Down} + {Select}. In the Rosalina menu, **Plugin Loader** must be set to **Enabled**.'])}</div>
+    <div class="box"><h3>3. Create an account</h3>${olist(['Open the System Settings and there the settings for the **Nintendo Network ID**.', 'Create a new account. Pretendo calls it **PNID**, and it is only valid there. Use a different name and a different password than with Nintendo.'])}</div>
+    <div class="box bad"><b>Important:</b><ul><li>Do not delete your old Nintendo Network ID. Purchases, themes and Pokémon Bank data depend on it.</li><li>Do not do a system transfer between two consoles while Pretendo is active. Otherwise you may not be able to go online afterwards.</li><li>Badges from Nintendo Badge Arcade can disappear when you switch between the networks.</li><li>You can go back to Nintendo at any time: open Nimbus and choose Nintendo there.</li></ul></div>`],
   backups: ['Backups', () => `${panel('Card for copying back', 'A whole SD card can only be copied back to an empty, freshly formatted card. The system backup goes to gm9/backups, and you then restore it on the console with GodMode9.', '')}<div id="baklist" style="display:grid;gap:16px">${bakList()}</div>`],
   umzug: ['Larger card', () => { const k = Math.min(S.mv || 0, 3); return `<p class="meta">Moving to another SD card, step ${k + 1} of 4</p><h3>${MOVE[k][0]}</h3>${MOVE[k][1]()}<div class="foot"><button data-a="mv" data-v="${k - 1}"${k ? '' : ' disabled'}>Back</button><button class="go" data-a="mv" data-v="${k === 3 ? 0 : k + 1}">${k === 3 ? 'Done' : 'Next'}</button></div>`; }],
   konsolen: ['Consoles', () => `<p>Each console has its own progress, and new backups are assigned to it.</p>${ROOT.items.map(x => `<div class="box"><div class="row"><input type="text" data-con="${x.id}" value="${esc(x.name)}" maxlength="40" aria-label="Console name" style="max-width:280px">${x.id === ROOT.cur ? '<b>Active</b>' : b2('conuse', x.id, 'Switch to this one')}${ROOT.items.length > 1 ? b2('condrop', x.id, 'Remove') : ''}</div></div>`).join('')}<div class="row"><button class="go" data-a="conadd">Add console</button></div>`],
@@ -272,6 +359,10 @@ const PF = {
 async function loadPflege() {
   if (pf === 'apps') { try { apps = await api('apps?d=' + sel); } catch { apps = []; } if ($('applist')) $('applist').innerHTML = appList(); }
   if (pf === 'backups') { try { baks = await api('backups'); } catch { baks = []; } if ($('baklist')) $('baklist').innerHTML = bakList(); }
+  if (pf === 'saves') { try { baks = await api('backups'); } catch { baks = []; } if ($('savelist')) $('savelist').innerHTML = bakList(true); }
+  if (pf === 'rettung') loadAside();
+  if (pf === 'shots' && shots) drawShots(shots.D);
+  if (pf === 'designs' && designs) drawDesigns(designs.D);
 }
 /* Löschende Knöpfe fragen einmal nach. */
 const sure = (b, t) => { if (b.dataset.sure) return true; b.dataset.sure = 1; b.textContent = t; b.classList.add('go'); return false; };
@@ -281,10 +372,20 @@ async function work(b, f) {
   if (working) return;
   working = true; const all = [...document.querySelectorAll('.box button, [data-a=next], [data-a=prev]')].filter(x => !x.disabled); all.forEach(x => { x.disabled = true; });
   if ($('nout')) $('nout').innerHTML = '';
-  try { await f(); } catch (e) { say('nout', false, e.message); if (e.code) await showFix(e.code); }
+  try { await idle; await f(); } catch (e) { say('nout', false, e.message); if (e.code === 'weg') { wl = null; if ($('src')) drawSrc(); } else if (e.code) await showFix(e.code); }
   working = false; all.forEach(x => { x.disabled = false; });
   if ($('must')) document.querySelector('[data-a=next]').disabled = !$('must').hidden;
-  if (skipped) { skipped = false; render(true); }
+  if (skipped) { skipped = false; render(true); } else if ($('nout')?.innerHTML && !$('nout').querySelector('.ready')) $('nout').scrollIntoView({ block: 'nearest' });
+}
+/* Vorschaubilder kommen nacheinander, und nur solange nichts anderes die Karte oder das WLAN braucht. */
+let idle = Promise.resolve(), lazyRun = 0;
+async function lazy(list, f) {
+  const run = ++lazyRun;
+  for (const x of list) {
+    while (working) await new Promise(r => setTimeout(r, 150));
+    if (run !== lazyRun) return;
+    let gone = false; idle = f(x).catch(e => { gone = e.code === 'weg'; }); await idle; if (gone) return;
+  }
 }
 const busyMsg = t => { if ($('nout')) $('nout').innerHTML = `<p style="margin-top:12px">${t}</p>`; };
 async function pickCard() {
@@ -328,8 +429,11 @@ function pace() {
   };
 }
 async function runJob(kind, D, Dir) {
-  const eta = pace();
   await api('job', { Kind: kind, D: D?.letter || '', Dir, Owner: ROOT.cur });
+  return watchJob('Do not remove the card.');
+}
+async function watchJob(warn) {
+  const eta = pace();
   busyMsg('Reading files …');
   for (;;) {
     await new Promise(r => setTimeout(r, 400));
@@ -337,7 +441,7 @@ async function runJob(kind, D, Dir) {
     if (!j.run) { if (j.err) throw new Error(j.err); return j; }
     if ($('nout') && j.total) {
       if (!$('jbar')) $('nout').innerHTML = '<p style="margin-top:12px"><progress id="jbar" max="100" style="width:100%"></progress></p><p id="jtxt" class="meta"></p><p><button id="jstop">Cancel</button></p>';
-      $('jbar').value = pc; $('jtxt').innerHTML = `${pc} %, ${gb(j.done)} of ${gb(j.total)}. Do not pull out the card.${eta(j.done, j.total)}`;
+      $('jbar').value = pc; $('jtxt').innerHTML = `${pc} %, ${gb(j.done)} by ${gb(j.total)}. ${warn}${eta(j.done, j.total)}`;
       $('jstop').onclick = () => { $('jstop').disabled = true; api('stop', {}); };
     }
   }
@@ -349,8 +453,8 @@ let wq = null; // Dateien, die auf eine Antwort wegen Überschreiben warten
 const wsize = n => n < 1000 ? n + ' B' : n < 1e6 ? Math.round(n / 1000) + ' KB' : gb(n);
 const wtime = t => /^\d{14}$/.test(t) && t > '2001' ? `${t.slice(6, 8)}.${t.slice(4, 6)}.${t.slice(0, 4)}` : '';
 const wjoin = n => (wl.dir === '/' ? '' : wl.dir) + '/' + n;
-const wlForm = () => `<div class="two"><div class="box"><h3>How to connect</h3><ol style="margin:10px 0 0;padding-left:20px"><li>Turn on Wi-Fi on the 3DS. The computer and the 3DS must be on the same network.</li><li>Open the app <b>ftpd</b> on the 3DS and keep it open.</li><li>Type the IP address that ftpd shows at the top. You can leave out the number after the colon.</li></ol></div>
-  <div><form id="wf"><label for="wip" style="display:block;margin-bottom:6px;font-weight:700">IP address from ftpd</label><input type="text" id="wip" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.178.25" value="${esc(ROOT.ftp || '')}"><div class="row" style="margin-top:12px"><button class="go">Connect</button></div></form><div id="nout" role="status"></div><p class="meta" style="margin-top:14px">No ftpd yet? You can find it under <a href="#pflege">Care</a> in “Homebrew”.</p></div></div>`;
+const wlForm = () => `<div class="two"><div class="box"><h3>How to connect</h3><ol style="margin:10px 0 0;padding-left:20px"><li>Turn on Wi-Fi on the 3DS. The computer and the 3DS must be on the same network.</li><li>Open the app <b>ftpd</b> on the 3DS and keep it open.</li><li>Click <b>Find 3DS</b>. The assistant finds the console by itself.</li></ol><div class="row" style="margin-top:14px"><button class="go" data-a="wfind">Find 3DS</button></div><div id="wfound" role="status"></div></div>
+  <div><form id="wf"><label for="wip" style="display:block;margin-bottom:6px;font-weight:700">Or type the IP address from ftpd</label><input type="text" id="wip" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.178.25" value="${esc(ROOT.ftp || '')}"><div class="row" style="margin-top:12px"><button>Connect</button></div></form><div id="nout" role="status"></div><p class="meta" style="margin-top:14px">No ftpd yet? You can find it under <a href="#pflege">Care</a> in “Homebrew”.</p></div></div>`;
 const wlPath = () => { const p = wl.dir.split('/').filter(Boolean); return ['<button data-a="wgo" data-v="/">SD card</button>', ...p.map((n, i) => `<button data-a="wgo" data-v="${esc('/' + p.slice(0, i + 1).join('/'))}">${esc(n)}</button>`)].join('<span aria-hidden="true">/</span>'); };
 const wlRows = () => wl.list.length ? wl.list.map((e, i) => `<li><input type="checkbox" class="tick" data-wp="${i}" aria-label="${esc(e.name)}"${wl.pick.has(e.name) ? ' checked' : ''}><span>${e.dir ? `<button data-a="wgo" data-v="${esc(wjoin(e.name))}" class="wd">${esc(e.name)}</button>` : esc(e.name)}</span><small>${e.dir ? 'Folder' : wsize(e.size)}</small><small>${wtime(e.time)}</small></li>`).join('') : '<li class="meta">This folder is empty.</li>';
 const wlView = () => `<div class="row"><b>Connected to ${esc(wl.addr)}</b><button data-a="woff">Disconnect</button></div>
@@ -371,10 +475,9 @@ async function wlRun(f) {
   if (err) say('nout', false, err.message); else if (ok) say('nout', true, ok);
 }
 const wlConnect = a => wlRun(async () => {
-  busyMsg('Connecting …');
-  await api('ftp/connect', { Addr: a }); wl = { addr: a, dir: '/', list: [], pick: new Set() };
-  ROOT.ftp = a; save(); await wlLoad('/');
+  busyMsg('Connecting …'); await wlOpen(a);
 });
+const wlOpen = async a => { await api('ftp/connect', { Addr: a }); wl = { addr: a, dir: '/', list: [], pick: new Set() }; ROOT.ftp = a; save(); await wlLoad('/'); };
 /* Eine Datei über XHR, weil fetch keinen Fortschritt beim Hochladen meldet. */
 const wlPut = (f, rel, dir, prog, hold) => new Promise((ok, no) => {
   const x = new XMLHttpRequest(); hold(x);
@@ -391,7 +494,7 @@ async function wlSend(l) { // l = [{ f, rel }]
   try {
     for (const [i, e] of l.entries()) {
       if (stop) throw new Error('Cancelled. Files already copied stay on the card.');
-      const show = n => { const d = done + Math.min(n, e.f.size); $('jbar').value = Math.min(99, d / total * 100); $('jtxt').innerHTML = `File ${i + 1} of ${l.length}, ${wsize(d)} of ${wsize(total)}: ${esc(e.rel)}${eta(d, total)}`; };
+      const show = n => { const d = done + Math.min(n, e.f.size); $('jbar').value = Math.min(99, d / total * 100); $('jtxt').innerHTML = `File ${i + 1} by ${l.length}, ${wsize(d)} by ${wsize(total)}: ${esc(e.rel)}${eta(d, total)}`; };
       show(0); await wlPut(e.f, e.rel, dir, show, y => { x = y; }); done += e.f.size;
     }
   } catch (e) { e.part = true; throw e; }
@@ -615,7 +718,7 @@ function card(plan) {
     <div class="foot"><button data-a="prev">Back</button>${NAT ? '<button data-a="conadd">Set up another console</button>' : '<button data-a="reset">Set up a new console</button>'}<a href="#tasten" style="margin-left:auto">View important buttons</a></div>`;
   const all = c.steps.every((_, k) => S.ticks[c.id + ':' + k]);
   const ch = plan.chapters[c.ch], n = ch.cards.filter(x => !x.end).length;
-  return `<div><p class="meta">${ch.name}, step ${ch.cards.findIndex(x => x.id === c.id) + 1} of ${n}</p><h2 tabindex="-1" id="ct">${c.t}</h2></div>
+  return `<div><p class="meta">${ch.name}, step ${ch.cards.findIndex(x => x.id === c.id) + 1} by ${n}</p><h2 tabindex="-1" id="ct">${c.t}</h2></div>
   ${c.warn ? `<p class="box bad"><b>Caution.</b> ${md(c.warn)}</p>` : ''}
   ${nativeBox(c)}
   ${c.dl?.length ? `${NAT && COPY[c.check] ? '<details><summary>Download it yourself instead</summary><div>' : '<div><h3>Download</h3>'}<div class="dl">${c.dl.map(d => { const [t, u, s] = typeof d === 'string' ? DL[d] : d; return `<a href="${esc(u)}">${esc(t)}<span>${md(s)}</span></a>`; }).join('')}</div>${NAT && COPY[c.check] ? '</div></details>' : '</div>'}` : ''}
@@ -760,8 +863,10 @@ function render(top) {
 function track() {
   $('track').hidden = !plan; if (!plan) return;
   const cur = plan.cards.find(c => c.id === S.i)?.ch;
-  $('track').innerHTML = plan.chapters.map((h, k) => { const a = h.cards.filter(x => !x.end), d = a.filter(x => S.done[x.id]).length; return `<button data-a="jump" data-v="${h.cards[0].id}"${k === cur ? ' aria-current="step"' : ''}><i><b style="width:${d / a.length * 100}%"></b></i>${h.name}, ${d} of ${a.length}</button>`; }).join('');
+  $('track').innerHTML = plan.chapters.map((h, k) => { const a = h.cards.filter(x => !x.end), d = a.filter(x => S.done[x.id]).length; return `<button data-a="jump" data-v="${h.cards[0].id}"${k === cur ? ' aria-current="step"' : ''}><i><b style="width:${d / a.length * 100}%"></b></i>${h.name}, ${d} by ${a.length}</button>`; }).join('');
 }
+const bigPic = u => { $('dimg').src = u; $('dimg').alt = 'Screenshot, enlarged'; $('dlg').showModal(); };
+let many = null;
 const to = s => { S.s = s; save(); render(true); };
 const ACT = {
   to,
@@ -791,7 +896,7 @@ const ACT = {
     if (v === 'hilfe') return void (location.hash = '#hilfe');
     ACT.jump(v === 'files' ? plan.cards.find(x => COPY[x.check] && x.check !== 'finalize').id : v);
   },
-  pic: v => { $('dimg').src = 'img/' + v; $('dimg').alt = 'Screenshot, enlarged'; $('dlg').showModal(); },
+  pic: v => bigPic('img/' + v),
   sd: async v => {
     if (!NAT) return $('sdin').click();
     await loadDrives(); const D = drv.find(d => d.letter === sel);
@@ -888,6 +993,42 @@ const ACT = {
   conadd: () => { save(); const id = 'k' + Date.now().toString(36); ROOT.items.push({ id, name: `Console ${ROOT.items.length + 1}`, state: blank() }); useCon(id); save(); if (view() === 'pflege') render(); else { location.hash = '#anleitung'; render(true); } },
   condrop: (id, b) => { if (!sure(b, 'Really? Its progress will be deleted.')) return; const was = ROOT.cur; ROOT.items = ROOT.items.filter(x => x.id !== id); useCon(was === id ? ROOT.items[0].id : was); save(); render(); },
   wgo: v => wlRun(async () => { await wlLoad(v); }),
+  wfind: () => wlRun(async () => {
+    busyMsg('Looking for your 3DS on the Wi-Fi …');
+    const l = await api('ftp/find', { Addr: ROOT.ftp || '' });
+    if (!l.length) throw new Error(NOFTP);
+    if (l.length === 1) return void await wlOpen(l[0]);
+    many = l;
+  }).then(() => { if (many && $('wfound')) $('wfound').innerHTML = `<p style="margin-top:12px">Several devices found. Which address does your 3DS show?</p><div class="row" style="margin-top:8px">${many.map(a => b2('wto', a, esc(a))).join('')}</div>`; many = null; }),
+  wto: a => wlConnect(a),
+  appold: () => { for (const a of apps) if (a.old && $('a-' + a.key)) $('a-' + a.key).checked = true; $('applist').parentElement.querySelector('[data-a=apps]').scrollIntoView({ block: 'center' }); },
+  totool: v => { tool = v; location.hash = '#sd-check'; },
+  rescue: (act, b) => work(b, async () => { const D = await pickCard(), m = await api('rescue', { D: D.letter, Keys: [act] }); if ($('aside')) $('aside').innerHTML = ''; try { await ejectNow(D, m); } finally { await loadAside(); } }),
+  pretendo: (_, b) => work(b, async () => {
+    const D = await pickCard(); busyMsg('Nimbus is being downloaded and copied. Do not remove the card …');
+    await ejectNow(D, await api('pretendo/set', { D: D.letter }));
+  }),
+  saveget: (_, b) => work(b, async () => {
+    const Dir = $('dst').value; if (!Dir) throw new Error('There is no drive for the backup.');
+    const D = await pickSrc(); busyMsg('Looking for saves …');
+    await api('saves/get', { D, Dir, Owner: ROOT.cur }); const j = await watchJob(dataWarn(D));
+    await loadPflege(); say('nout', true, j.msg); folderBtn(j.dir);
+  }),
+  saveput: (i, b) => work(b, async () => { const D = await pickSrc(); await api('saves/put', { D, Dir: baks[i].dir }); say('nout', true, (await watchJob(dataWarn(D))).msg); }),
+  shotload: (_, b) => work(b, async () => {
+    const D = await pickSrc(); busyMsg('Looking for pictures …');
+    shots = await api('shots', { D }); shots.D = D; shotN = 12; shotPick.clear(); $('nout').innerHTML = ''; drawShots(D);
+  }),
+  shotmore: () => { shotN += 24; drawShots(shots.D); },
+  shotbig: i => { if (shots[i].img) bigPic(shots[i].img); },
+  shotsave: (v, b) => work(b, async () => {
+    const D = shots.D; if (D === 'wlan') await pickSrc();
+    await api('shots/save', { D, Names: v === 'all' ? [] : [...shotPick], Split: split }); say('nout', true, (await watchJob(dataWarn(D))).msg); folderBtn();
+  }),
+  dload: (_, b) => work(b, async () => { const D = await pickSrc(); busyMsg('Looking for themes …'); await loadDesigns(D); $('nout').innerHTML = ''; }),
+  dpick: () => { $('dfile').value = ''; $('dfile').click(); },
+  dbig: i => bigPic(designs[i].img),
+  ddel: (i, b) => { if (sure(b, 'Really delete?')) work(b, async () => { const d = designs[i], D = designs.D; await api('design/del', { D, P: d.p }); designs.splice(i, 1); drawDesigns(D); say('nout', true, `“${d.name}” has been deleted.`); }); },
   woff: async () => { await api('ftp/connect', {}).catch(() => {}); wl = null; wlDraw(); },
   wpick: v => { $(v).value = ''; $(v).click(); },
   wover: v => { const w = wq; wq = null; if (v === 'no' || !w) return wlDraw(); wlRun(() => wlSend(v === 'all' ? w.l : w.l.filter(x => !w.twice.has(x.rel)))); },
@@ -900,7 +1041,7 @@ const ACT = {
       if (!j.run) { if (j.err) throw new Error(j.err); wl.pick.clear(); api('ftp/show', {}).catch(() => {}); return j.msg; }
       if (!j.total) continue;
       if (!$('jbar')) { wlBar(); $('jstop').onclick = () => { $('jstop').disabled = true; api('stop', {}); }; }
-      $('jbar').value = Math.min(99, j.done / j.total * 100); $('jtxt').innerHTML = `${wsize(j.done)} of ${wsize(j.total)}: ${esc(j.file)}${eta(j.done, j.total)}`;
+      $('jbar').value = Math.min(99, j.done / j.total * 100); $('jtxt').innerHTML = `${wsize(j.done)} by ${wsize(j.total)}: ${esc(j.file)}${eta(j.done, j.total)}`;
     }
   }),
   look: (v, b) => { const k = b.dataset.k; setLook({ [k]: v }); save(); render(); document.querySelector(`[data-a=look][data-k="${k}"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
@@ -919,7 +1060,11 @@ document.addEventListener('change', async e => {
   if (e.target.dataset.wp) { const n = wl.list[e.target.dataset.wp].name; if (e.target.checked) wl.pick.add(n); else wl.pick.delete(n); if (!working) $('wsel').innerHTML = wlSel(); return; }
   if (e.target.id === 'wfiles' || e.target.id === 'wdir') { wlUp([...e.target.files].map(f => ({ f, rel: f.webkitRelativePath || f.name }))); return; }
   if (e.target.dataset.look) { setLook({ [e.target.dataset.look]: 'own', [e.target.dataset.f]: e.target.value }); save(); render(); return; }
-  if (e.target.id === 'drv') { sel = e.target.value; if (view() === 'pflege' && pf === 'apps' && !working) loadPflege(); return; }
+  if (e.target.id === 'drv') { sel = e.target.value; if (view() === 'pflege' && ['apps', 'rettung'].includes(pf) && !working) loadPflege(); return; }
+  if (e.target.id === 'src') { src = e.target.value; if (src !== 'wlan') sel = src; shots = designs = null; lazyRun++; for (const k of ['shots', 'designs']) if ($(k)) $(k).innerHTML = ''; drawSrc(); return; }
+  if (e.target.id === 'split') { split = e.target.checked; return; }
+  if (e.target.dataset.shot) { const n = shots[e.target.dataset.shot].name; if (e.target.checked) shotPick.add(n); else shotPick.delete(n); $('shp').disabled = !shotPick.size; return; }
+  if (e.target.id === 'dfile') { addDesigns([...e.target.files]); return; }
   if (e.target.dataset.app) return;
   if (e.target.dataset.con) { const x = ROOT.items.find(k => k.id === e.target.dataset.con), n = e.target.value.trim(); if (n) x.name = n; save(); render(); return; }
   if (e.target.dataset.own) { const b = baks[e.target.dataset.own]; api('backup', { Dir: b.dir, Act: 'own', Owner: e.target.value }).then(loadPflege).catch(x => say('nout', false, x.message)); return; }
@@ -966,6 +1111,6 @@ if (NAT) { // eingesteckte Karten erscheinen von selbst
   document.querySelector('nav').insertAdjacentHTML('beforeend', `<button data-a="lang" data-v="${NAT.lang === 'en' ? 'de' : 'en'}" class="lang">${NAT.lang === 'en' ? 'Deutsch' : 'English'}</button>`);
   if (NAT.own) document.querySelector('header').insertAdjacentHTML('afterend', `<p class="box bad" style="margin:0;border-radius:0"><b>The assistant is running from ${esc(NAT.own)}:, a card or a USB stick.</b> So it does not offer this drive. Copy the whole folder to the hard drive and start it there.</p>`);
   checkUpdates().then(() => { if (!working && (comps.some(c => c.new) || self?.new || view() === 'hilfe')) render(); });
-  setInterval(() => { if (!working && $('drv') && document.activeElement !== $('drv') && !document.hidden) loadDrives(); }, 3000);
+  setInterval(() => { if (!working && ($('drv') || $('src')) && ![$('drv'), $('src')].includes(document.activeElement) && !document.hidden) loadDrives(); }, 3000);
 }
 }
