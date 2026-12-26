@@ -134,25 +134,24 @@ func TestSelfUpdate(t *testing.T) {
 	selfRepo = ""
 	neu, rom := []byte("MZneu"), []byte("romfs neu")
 	f := map[string][]byte{exeName: neu, "finalize.romfs": rom}
-	f["SHA256.txt"] = []byte(hashOf(neu) + "  " + exeName + "\n" + hashOf(rom) + "  finalize.romfs\n" + hashOf(rom) + "  ../boese.txt\n")
+	f["SHA256.txt"] = []byte("# Version 9.9.9\n" + hashOf(neu) + "  " + exeName + "\n" + hashOf(rom) + "  finalize.romfs\n" + hashOf(rom) + "  ../boese.txt\n")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.Path, "/latest/") {
-			http.Redirect(w, r, "/o/r/releases/download/v9.9.9/x", 302)
-			return
-		}
-		if b, ok := f[filepath.Base(r.URL.Path)]; ok {
+		if b, ok := f[filepath.Base(r.URL.Path)]; ok && r.URL.Path == "/o/r/download/"+filepath.Base(r.URL.Path) {
 			w.Write(b)
 			return
 		}
 		http.NotFound(w, r)
 	}))
 	defer srv.Close()
-	oldBase := githubBase
-	defer func() { githubBase, selfRepo = oldBase, "" }()
+	oldBase := rawBase
+	defer func() { rawBase, selfRepo = oldBase, "" }()
 	if s, err := selfCheck(); err != nil || s.On || s.New {
 		t.Fatal("ohne Ort nicht abgeschaltet")
 	}
-	githubBase, selfRepo = srv.URL+"/", "o/r"
+	rawBase, selfRepo = srv.URL+"/", "o/r"
+	if s, err := selfCheck(); err != nil || !s.New || s.Latest != "9.9.9" {
+		t.Fatal("neue Fassung nicht erkannt", s, err)
+	}
 	dir := t.TempDir()
 	exe := filepath.Join(dir, exeName)
 	put(t, dir+"/daten/finalize.romfs", 5)

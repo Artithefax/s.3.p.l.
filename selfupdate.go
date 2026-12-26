@@ -10,12 +10,16 @@ import (
 )
 
 // Selbst-Update. Ohne festgelegten Download-Ort (selfRepo leer) ist es abgeschaltet.
-// Ein Release enthält SHA256.txt und die dort genannten Dateien.
+// Der Zweig „download“ im Repo enthält SHA256.txt (erste Zeile „# Version x.y.z“) und die dort genannten Dateien.
 var selfRepo = "Artithefax/s.3.p.l."
 
 const exeName = "S3PL.exe"
 
 var reSum = regexp.MustCompile(`(?m)^([0-9a-f]{64}) [ *]([A-Za-z0-9._\-]+)\r?$`)
+
+var reVersion = regexp.MustCompile(`(?m)^# Version ([0-9]+(?:\.[0-9]+)+)\r?$`)
+
+func selfBase() string { return rawBase + selfRepo + "/download/" }
 
 type selfState struct {
 	Version string `json:"version"`
@@ -25,29 +29,37 @@ type selfState struct {
 }
 
 func selfCheck() (selfState, error) {
+	s, _, err := selfSums()
+	return s, err
+}
+
+func selfSums() (selfState, []byte, error) {
 	s := selfState{Version: appVersion, On: selfRepo != ""}
 	if !s.On {
-		return s, nil
+		return s, nil, nil
 	}
-	t, err := latestTag(component{Repo: selfRepo})
-	s.Latest, s.New = t, err == nil && newer(t, appVersion)
-	return s, err
+	b, err := fetch(selfBase() + "SHA256.txt")
+	if err != nil {
+		return s, nil, err
+	}
+	m := reVersion.FindSubmatch(b)
+	if m == nil {
+		return s, nil, errors.New("Der Download ist beschädigt. Es wurde nichts verändert.")
+	}
+	s.Latest = string(m[1])
+	s.New = newer(s.Latest, appVersion)
+	return s, b, nil
 }
 
 // selfUpdate lädt alles Nötige, prüft es und tauscht erst dann aus. Bei einem Fehler
 // steht die alte Fassung wieder an ihrem Platz.
 func selfUpdate(exe string) error {
-	s, err := selfCheck()
+	s, sums, err := selfSums()
 	if err != nil {
 		return err
 	}
 	if !s.New {
 		return errors.New("Du hast schon die neueste Fassung.")
-	}
-	base := githubBase + selfRepo + "/releases/download/" + s.Latest + "/"
-	sums, err := fetch(base + "SHA256.txt")
-	if err != nil {
-		return err
 	}
 	dir := filepath.Dir(exe)
 	type swap struct{ to, tmp, old string }
@@ -68,7 +80,7 @@ func selfUpdate(exe string) error {
 		if b, err := os.ReadFile(to); err == nil && hashOf(b) == m[1] {
 			continue
 		}
-		b, err := fetch(base + m[2])
+		b, err := fetch(selfBase() + m[2])
 		if err != nil {
 			return err
 		}

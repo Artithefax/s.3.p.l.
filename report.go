@@ -11,7 +11,7 @@ import (
 
 const (
 	appName    = "S.3.P.L. - Super 3DS Programming Launcher"
-	appVersion = "1.0.0"
+	appVersion = "1.0.1"
 )
 
 var reLongID = regexp.MustCompile(`(?i)\b([0-9a-f]{4})[0-9a-f]{28}`)

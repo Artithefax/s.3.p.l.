@@ -110,7 +110,7 @@ func origin(name string) string {
 	case strings.HasPrefix(name, "soundhax-"):
 		return rawBase + "nedwill/soundhax/" + soundhaxCommit + "/" + name
 	case name == "python.zip":
-		return githubBase + selfRepo + "/releases/latest/download/" + name
+		return selfBase() + name
 	}
 	return githubBase + "hacks-guide/finalize/releases/download/" + finalizeBuilt + "/" + name
 }
