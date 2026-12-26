@@ -1,0 +1,5 @@
+*.exe
+*.syso
+node_modules/
+daten/
+Sicherungen/
