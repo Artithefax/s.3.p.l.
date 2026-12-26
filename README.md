@@ -10,10 +10,10 @@ A guided Windows assistant for modding a Nintendo 3DS or 2DS. It walks you throu
 
 ## Download
 
-Get **`S3PL-Portable.zip`** from the [Releases page](https://github.com/Artithefax/s.3.p.l./releases/latest), unzip it into its own folder on your hard drive and start `S3PL.exe`. No installation needed.
+**[Download `S3PL-Portable.zip`](https://github.com/Artithefax/s.3.p.l./raw/download/S3PL-Portable.zip)**, unzip it into its own folder on your hard drive and start `S3PL.exe`. No installation needed.
 
 - Windows 10 or 11, 64-bit, with the Microsoft Edge WebView2 Runtime (already part of Windows 11).
-- The file is not code-signed, so Windows SmartScreen may warn you. Click *More info → Run anyway*. You can compare the download with `SHA256.txt` on the release page.
+- The file is not code-signed, so Windows SmartScreen may warn you. Click *More info → Run anyway*. You can compare the download with [`SHA256.txt`](https://github.com/Artithefax/s.3.p.l./blob/download/SHA256.txt).
 - Some antivirus programs dislike console exploits. The bundled files come unchanged from their official sources, see [Licenses](#licenses).
 
 ## What it does
@@ -56,7 +56,7 @@ Many thanks to everyone behind these projects.
 
 S.3.P.L. führt dich Schritt für Schritt durch das Modden eines Nintendo 3DS oder 2DS, nach der Anleitung [3ds.hacks.guide](https://3ds.hacks.guide/). Das Programm wählt die passende Methode für dein Modell und deine Systemversion und erledigt alles, was am PC zu tun ist: SD-Karte formatieren, Dateien kopieren, Skripte ausführen, Ergebnis prüfen.
 
-**So startest du:** Lade **`S3PL-Portable.zip`** von der [Release-Seite](https://github.com/Artithefax/s.3.p.l./releases/latest), entpacke es in einen eigenen Ordner auf der Festplatte und starte `S3PL.exe`. Warnt Windows SmartScreen, klicke auf *Weitere Informationen → Trotzdem ausführen*, denn die Datei ist nicht signiert.
+**So startest du:** Lade **[`S3PL-Portable.zip`](https://github.com/Artithefax/s.3.p.l./raw/download/S3PL-Portable.zip)**, entpacke es in einen eigenen Ordner auf der Festplatte und starte `S3PL.exe`. Warnt Windows SmartScreen, klicke auf *Weitere Informationen → Trotzdem ausführen*, denn die Datei ist nicht signiert.
 
 **Gut zu wissen:**
 
