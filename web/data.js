@@ -437,3 +437,18 @@ const SEE = {
     ['space', 'Error #04 oder #06', { help: 'Error #04: No space / Error #06' }], ['info5', 'Information #05', { help: 'Information #05: No title database' }], ['info17', 'Information #17', { help: 'Information #17: Duplicate NAND backup' }],
     ['err18', 'Error #18', { help: 'Error #18: MSET9 detected' }], ['err22', 'Error #22 oder #23', { help: 'Error #22 / Information #23: finalize.romfs' }]],
 };
+/* Was sich geändert hat, neueste Version zuerst. Das Programm zeigt es nach einem Update. */
+const NEWS = {
+  '1.1.1': [
+    '**Karten neu einteilen:** Falsch eingeteilte SD-Karten bringt der Assistent beim Formatieren jetzt selbst in Ordnung.',
+    '**Einfacher Modus:** Oben im Menü blendest du alles aus, was du zum Modden nicht brauchst.',
+    '**Neuigkeiten:** Nach jedem Update steht hier kurz, was neu ist.',
+    '**Fehler melden:** Der Link auf GitHub füllt Modell, Version und Schritt schon für dich aus.',
+  ],
+  '1.1.0': [
+    '**Rettung:** Hilfe, wenn die Konsole nicht mehr startet.',
+    '**Spielstände, Screenshots und Designs:** vom Computer aus sichern, ansehen und hinzufügen, auch über WLAN.',
+    '**Online spielen:** bereitet die Karte für Pretendo vor.',
+    '**Homebrew:** zeigt veraltete Programme auf der Karte.',
+  ],
+};

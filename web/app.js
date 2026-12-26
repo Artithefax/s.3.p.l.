@@ -122,20 +122,23 @@ async function loadDrives() {
 }
 const note = t => { if (!NAT) return; S.log = [...(S.log || []), `${new Date().toLocaleTimeString('de-DE')} [${view() === 'anleitung' ? S.s === 'go' ? S.i : S.s : view()}] ${t}`].slice(-40); save(); };
 const say = (id, ok, t) => { note((ok ? 'OK: ' : 'FEHLER: ') + t);  if ($(id)) $(id).innerHTML = `<p class="box ${ok ? '' : 'bad'}" style="margin-top:12px">${ok ? '' : '<b>Nicht geklappt.</b> '}${esc(t)}</p>${ok ? '' : '<p style="margin-top:8px"><button data-a="report">Fehlerbericht erstellen</button></p>'}`; };
+/* Füllt das Formular auf GitHub vor (.github/ISSUE_TEMPLATE/fehler.yml). Nichts davon ist persönlich. */
+const issueUrl = c => `${REPO}/issues/new?` + new URLSearchParams({ template: 'fehler.yml', modell: { old: 'Old 3DS / 2DS', new: 'New 3DS / New 2DS' }[S.model] || '', system: S.ver || '', programm: NAT.version, schritt: [c?.method || S.flow, S.s === 'go' ? S.i : S.s].filter(Boolean).join(', ') });
 /* Formatierer: Das Programm prüft die Karte selbst noch einmal, bevor es etwas löscht. */
 let fc = [], fsel = '';
 const fmtBox = () => `<div class="row" style="margin-top:12px"><label for="fdrv" class="meta">SD-Karte</label><select id="fdrv">${fmtOpts()}</select><button data-a="fmtload">Aktualisieren</button></div><div id="finfo">${fmtInfo()}</div><div id="fout" role="status"></div>`;
 const fmtOpts = () => fc.length ? '<option value="">Bitte auswählen</option>' + fc.map(d => `<option value="${d.letter}"${d.letter === fsel ? ' selected' : ''}>${esc(`${d.letter}: ${d.label || 'Ohne Namen'}, ${gb(d.total)}`)}</option>`).join('') : '<option value="">Keine Karte gefunden</option>';
-const fits = d => d.ok && d.fs === 'FAT32' && d.mark !== false;
+const fits = d => d.ok && !d.clean && d.fs === 'FAT32' && d.mark !== false;
 function fmtInfo() {
   const d = fc.find(x => x.letter === fsel);
   if (!d) return `<p style="margin-top:12px">${fc.length ? 'Wähle die neue Karte aus.' : 'Stecke die Karte ein und klicke auf Aktualisieren. Festplatten werden hier nie angezeigt.'}</p>`;
   const head = `<dl class="two" style="margin:14px 0"><div><dt>Laufwerk</dt><dd>${esc(d.letter)}: ${esc(d.label || 'ohne Namen')}</dd></div><div><dt>Größe</dt><dd>${gb(d.total)}</dd></div><div><dt>Gerät</dt><dd>${esc(d.model || 'unbekannt')}</dd></div><div><dt>Format</dt><dd>${esc(d.fs || 'nicht formatiert')}</dd></div></dl>`;
-  if (!d.ok) return head + `<p class="bad box"><b>Nicht möglich.</b> ${esc(d.why)}${d.clean ? ' <a href="https://wiki.hacks.guide/wiki/SD_Clean/Windows">SD Clean öffnen</a>' : ''}</p>`;
-  return head + (fits(d) ? '<p><b>Diese Karte ist schon als FAT32 formatiert.</b> Du kannst weitermachen, ohne sie zu formatieren.</p>' : d.fs === 'FAT32' ? '<p><b>Diese Karte hat FAT32, ist aber nicht so gekennzeichnet.</b> Formatiere sie hier einmal, damit die Konsole sie sicher erkennt.</p>' : '')
+  if (!d.ok) return head + `<p class="bad box"><b>Nicht möglich.</b> ${esc(d.why)}</p>`;
+  return head + (d.clean ? `<div class="box"><b>Diese Karte ist falsch eingeteilt.</b> Die Konsole braucht einen einzigen Bereich mit MBR. Beim Formatieren teilt der Assistent die ganze Karte neu ein, dabei wird alles darauf gelöscht.${d.also.length ? ` <b>Das betrifft auch ${d.also.map(l => esc(l) + ':').join(', ')}</b>, denn das liegt auf derselben Karte.` : ''}</div>` : '')
+    + (fits(d) ? '<p><b>Diese Karte ist schon als FAT32 formatiert.</b> Du kannst weitermachen, ohne sie zu formatieren.</p>' : d.fs === 'FAT32' && !d.clean ? '<p><b>Diese Karte hat FAT32, ist aber nicht so gekennzeichnet.</b> Formatiere sie hier einmal, damit die Konsole sie sicher erkennt.</p>' : '')
     + (d.total > 2e11 ? '<p>Karten ab 200 GB funktionieren, können aber bei DS- und GBA-Spielen und Designs Probleme machen. Empfohlen sind höchstens 128 GB.</p>' : '')
     + (d.count ? `<p class="bad box" style="margin-top:12px"><b>Die Karte ist nicht leer.</b> Gelöscht wird alles, zum Beispiel: ${d.files.map(esc).join(', ')}${d.count > d.files.length ? ` und ${d.count - d.files.length} weitere` : ''}</p>` : '<p style="margin-top:12px">Auf der Karte sind keine Dateien zu sehen.</p>')
-    + `<label for="ftyp" style="display:block;margin:14px 0 6px">Tippe zur Bestätigung den Laufwerksbuchstaben <b>${esc(d.letter)}</b> ein</label><div class="row"><input type="text" id="ftyp" maxlength="2" autocomplete="off" style="width:90px"><button class="go" data-a="fmt" disabled>${esc(d.letter)}: löschen und formatieren</button></div>`;
+    + `<label for="ftyp" style="display:block;margin:14px 0 6px">Tippe zur Bestätigung den Laufwerksbuchstaben <b>${esc(d.letter)}</b> ein</label><div class="row"><input type="text" id="ftyp" maxlength="2" autocomplete="off" style="width:90px"><button class="go" data-a="fmt" disabled>${d.clean ? 'Ganze Karte löschen und neu einteilen' : `${esc(d.letter)}: löschen und formatieren`}</button></div>`;
 }
 async function loadFmt() {
   try { fc = await api('fmt'); } catch { fc = []; }
@@ -230,6 +233,12 @@ async function showFix(code) {
 let updOff = false, updMsg = '';
 const updBanner = () => { if (NAT && self?.new && !updOff) return `<div class="box" style="margin-bottom:22px"><b>Neue Version des Assistenten: ${esc(self.latest.replace(/^v/, ''))}</b><div class="row" style="margin-top:12px"><button class="go" data-a="selfupd">Jetzt aktualisieren</button><button data-a="updoff">Später</button></div><div id="uout" role="status"></div></div>`; const n = comps.filter(c => c.new); return NAT && n.length && !updOff ? `<div class="box" style="margin-bottom:22px"><b>Neuere Fassung verfügbar:</b> ${n.map(c => esc(`${c.name} ${c.latest.replace(/^v/, '')}`)).join(', ')}<div class="row" style="margin-top:12px"><button class="go" data-a="upd">Jetzt laden</button><button data-a="updoff">Später</button></div><div id="uout" role="status"></div></div>` : ''; };
 const updList = () => `<h3>Mitgelieferte Programme</h3><dl class="two">${comps.map(c => `<div><dt>${esc(c.name)}</dt><dd>${esc(c.version.replace(/^v/, ''))}${c.new ? `, neu: ${esc(c.latest.replace(/^v/, ''))}` : c.latest ? ', aktuell' : ''}${c.own ? ` <button data-a="updreset" data-v="${c.key}">Mitgelieferte Fassung benutzen</button>` : ''}</dd></div>`).join('')}</dl><div class="row" style="margin-top:12px"><button data-a="updcheck">Nach Updates suchen</button><button data-a="report">Fehlerbericht erstellen</button></div><p id="umsg" class="meta" role="status">${esc(updMsg)}</p>`;
+/* Neuigkeiten erscheinen einmal nach einem Update. Wer neu anfängt, sieht sie nur unter Hilfe. */
+const newsItems = v => `<ul>${NEWS[v].map(x => `<li>${md(x)}</li>`).join('')}</ul>`;
+const newsBanner = () => NAT && ROOT.seen !== NAT.version && NEWS[NAT.version] ? `<div class="box" id="news" style="margin-bottom:22px"><h3>Neu in Version ${esc(NAT.version)}</h3>${newsItems(NAT.version)}<div class="row" style="margin-top:12px"><button class="go" data-a="newsok">Verstanden</button></div></div>` : '';
+const newsList = () => `<details><summary>Was ist neu?</summary><div>${Object.keys(NEWS).map(v => `<h3>Version ${v}</h3>${newsItems(v)}`).join('')}</div></details>`;
+/* Einfacher Modus: Nur was man zum Modden braucht. Wer neu anfängt, startet damit. */
+const simpleUI = () => { document.documentElement.classList.toggle('simple', !!ROOT.simple); $('more').textContent = ROOT.simple ? 'Alle Funktionen' : 'Einfacher Modus'; };
 async function checkUpdates() {
   try { comps = await api('versions'); comps = await api('updates'); } catch {}
   try { self = await api('self'); } catch {}
@@ -534,7 +543,9 @@ const con = () => ROOT.items.find(x => x.id === ROOT.cur) || ROOT.items[0];
 const conName = id => ROOT?.items.find(x => x.id === id)?.name;
 const useCon = id => { ROOT.cur = id; S = { ...blank(), ...con().state, os: 'win' }; };
 if (NAT) {
+  const fresh = !NAT.state;
   ROOT = NAT.state?.v === 2 && NAT.state.items?.length ? NAT.state : { v: 2, cur: 'k1', items: [{ id: 'k1', name: 'Mein 3DS', state: NAT.state || blank() }] };
+  if (fresh) { ROOT.simple = true; ROOT.seen = NAT.version; }
   useCon(con().id);
 }
 useLook(NAT ? ROOT.look : S.look);
@@ -715,6 +726,7 @@ function card(plan) {
   if (c.end) return `<h2>${c.t}</h2><p>Custom Firmware ist vollständig eingerichtet. Diese Programme sind jetzt auf deiner Konsole:</p>
     <dl class="two">${APPS.map(a => `<div><dt>${a[0]}</dt><dd>${a[1]}</dd></div>`).join('')}</dl>
     <p class="box">${md('Heb die Sicherung aus `/gm9/backups/` gut auf. Ideen für den Anfang stehen im [Wiki](https://wiki.hacks.guide/wiki/3DS:Things_to_do). Online spielen geht wieder über [Pretendo](https://pretendo.network/docs/install/3ds), aber noch nicht mit jedem Spiel.')}</p>
+    ${NAT && ROOT.simple ? '<div class="box"><b>Hier gibt es noch mehr.</b> Zum Beispiel Homebrew installieren, Spielstände sichern, Screenshots ansehen und Dateien über WLAN schicken.<div class="row" style="margin-top:12px"><button class="go" data-a="simple" data-v="">Alle Funktionen anzeigen</button></div></div>' : ''}
     <div class="foot"><button data-a="prev">Zurück</button>${NAT ? '<button data-a="conadd">Weitere Konsole einrichten</button>' : '<button data-a="reset">Neue Konsole einrichten</button>'}<a href="#tasten" style="margin-left:auto">Wichtige Tasten ansehen</a></div>`;
   const all = c.steps.every((_, k) => S.ticks[c.id + ':' + k]);
   const ch = plan.chapters[c.ch], n = ch.cards.filter(x => !x.end).length;
@@ -809,7 +821,7 @@ const VIEWS = {
   hilfe() {
     return `<h2>Welche Meldung siehst du?</h2><input type="search" id="hs" aria-label="Fehlermeldung suchen" placeholder="Meldung oder Fehlercode, z. B. 032-0420" value="${esc(hq)}"><div id="hl">${helpHits()}</div>
     <p class="box">${md('Nichts dabei? Die [offizielle Hilfeseite](' + G + 'troubleshooting) ist noch ausführlicher. Auf [Discord bei Nintendo Homebrew](' + DISCORD + ') helfen Leute persönlich, auf Englisch.')}</p>
-    <p class="meta">Menünamen können auf deiner Konsole etwas anders heißen. Im Zweifel zählt die Position auf den Bildern.</p>${NAT ? updList() + '<details id="lic"><summary>Mitgelieferte Programme und Lizenzen</summary><div><pre id="lict" style="white-space:pre-wrap;font-size:13px">Wird geladen …</pre></div></details>' : ''}`;
+    <p class="meta">Menünamen können auf deiner Konsole etwas anders heißen. Im Zweifel zählt die Position auf den Bildern.</p>${NAT ? updList() + newsList() + '<details id="lic"><summary>Mitgelieferte Programme und Lizenzen</summary><div><pre id="lict" style="white-space:pre-wrap;font-size:13px">Wird geladen …</pre></div></details>' : ''}`;
   },
   wlan() { return `<h2>WLAN</h2><p>Tausche Dateien direkt mit deinem 3DS aus. Die SD-Karte bleibt dabei in der Konsole.</p>${wl ? wlView() : wlForm()}`; },
   pflege() {
@@ -826,6 +838,7 @@ const VIEWS = {
       <div><h3>Helligkeit</h3><div class="row">${opt('m', 'auto', 'Wie Windows oder Browser')}${opt('m', 'light', 'Hell')}${opt('m', 'dark', 'Dunkel')}</div></div>
       <div><h3>Kontrast</h3><div class="row">${opt('k', 'soft', 'Sanft')}${opt('k', 'normal', 'Normal')}${opt('k', 'high', 'Hoch')}</div></div>
       <p class="meta">Die Schrift bleibt bei jeder Farbe lesbar, dafür passt der Assistent Helligkeit und Schriftfarbe an. Tasten, die du drücken sollst, leuchten immer in einer Farbe, die sich von der Konsole abhebt.</p>
+      ${NAT ? `<div><h3>Menü</h3><div class="row"><button data-a="simple" data-v="1" class="opt" aria-pressed="${!!ROOT.simple}">Einfach</button><button data-a="simple" data-v="" class="opt" aria-pressed="${!ROOT.simple}">Alle Funktionen</button></div><p class="meta" style="margin-top:8px">Einfach zeigt nur, was du zum Modden brauchst.</p></div>` : ''}
       <div class="row"><button data-a="look0">Alles zurücksetzen</button></div></div></div>`;
   },
   tasten() {
@@ -855,7 +868,7 @@ function render(top) {
     if ($('fdrv')) loadFmt();
     loadPicks(); if (v === 'pflege') loadPflege();
     $('cname').textContent = ROOT.items.length > 1 ? con().name : '';
-    const u = updBanner(); if (u) $('work').insertAdjacentHTML('afterbegin', u);
+    const u = updBanner() || newsBanner(); if (u) $('work').insertAdjacentHTML('afterbegin', u);
     if (S.fix && $('nfix')) $('nfix').innerHTML = '<p style="margin-top:12px">Die Profil-Reparatur ist noch nicht fertig. <button class="go" data-a="fix">Weitermachen</button></p>';
   }
   if (top) { scrollTo(0, 0); $('ct')?.focus({ preventScroll: true }); }
@@ -910,7 +923,7 @@ const ACT = {
     const d = fc.find(x => x.letter === fsel), typed = $('ftyp').value; if (!d) return;
     b.disabled = $('ftyp').disabled = $('fdrv').disabled = true;
     $('fout').innerHTML = '<p style="margin-top:12px">Windows fragt jetzt nach deiner Erlaubnis. Danach dauert es meist unter einer Minute. Karte nicht herausziehen …</p>';
-    let ok = false, t = `Fertig. ${d.letter}: ist jetzt leer und als FAT32 formatiert.`;
+    let ok = false, t = d.clean ? 'Fertig. Die Karte ist jetzt leer, richtig eingeteilt und als FAT32 formatiert.' : `Fertig. ${d.letter}: ist jetzt leer und als FAT32 formatiert.`;
     try { await api('fmt', { D: d.letter, Sig: d.sig, Typed: typed }); ok = true; } catch (e) { t = e.message; }
     if ($('fdrv')) $('fdrv').disabled = false;
     await loadFmt(); await loadDrives(); say('fout', ok, t);
@@ -955,9 +968,10 @@ const ACT = {
     b.disabled = true;
     const c = ctx(), text = [`Modell: ${S.model || '-'}`, `Version: ${S.ver || '-'}`, `SD-Karte: ${S.card || '-'}`, `Weg: ${c?.method || S.flow || '-'}`, `Schritt: ${S.s === 'go' ? S.i : S.s}`, `Erledigt: ${Object.keys(S.done).join(', ') || '-'}`, '', 'Meldungen', ...(S.log || ['-'])].join('\n');
     const p = document.createElement('p'); p.className = 'meta'; p.setAttribute('role', 'status');
-    try { p.innerHTML = `Gespeichert: ${esc(await api('report', { Text: text }))}<br>Brauchst du Hilfe? <a href="${REPO}/issues/new">Melde den Fehler auf GitHub</a> und hänge die Datei an. Dort kann sie jeder lesen, schau vorher kurz hinein.`; } catch (e) { p.textContent = e.message; }
+    try { p.innerHTML = `Gespeichert: ${esc(await api('report', { Text: text }))}<br>Brauchst du Hilfe? <a href="${esc(issueUrl(c))}">Melde den Fehler auf GitHub</a> und hänge die Datei an. Dort kann sie jeder lesen, schau vorher kurz hinein.`; } catch (e) { p.textContent = e.message; }
     b.closest('p, .row').after(p); b.disabled = false;
   },
+  more: () => ACT.simple(ROOT.simple ? '' : '1'),
   updoff: () => { updOff = true; render(); },
   updcheck: async (_, b) => { b.disabled = true; $('umsg').textContent = 'Suche …'; updOff = false; await checkUpdates(); render(); },
   updreset: async key => { try { await api('update', { Key: key, Reset: true }); } catch {} await checkUpdates(); render(); },
@@ -1045,6 +1059,8 @@ const ACT = {
     }
   }),
   look: (v, b) => { const k = b.dataset.k; setLook({ [k]: v }); save(); render(); document.querySelector(`[data-a=look][data-k="${k}"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
+  simple: v => { ROOT.simple = !!v; save(); simpleUI(); render(); },
+  newsok: () => { ROOT.seen = NAT.version; save(); render(); },
   look0: () => { useLook(); if (NAT) delete ROOT.look; else delete S.look; save(); render(); },
   lang: async v => { save(); await chain; await api('lang', { Lang: v }); location.reload(); },
   selfupd: async (_, b) => { b.disabled = true; $('uout').innerHTML = '<p style="margin-top:12px">Die neue Fassung wird geladen. Danach startet der Assistent neu …</p>'; try { await api('self', {}); } catch (e) { b.disabled = false; say('uout', false, e.message); } },
@@ -1108,7 +1124,8 @@ sync();
 if (NAT) { // eingesteckte Karten erscheinen von selbst
   document.querySelector('nav a[href="#sd-check"]').textContent = 'SD-Karte';
   document.querySelector('nav a[href="#hilfe"]').insertAdjacentHTML('beforebegin', '<a href="#pflege">Pflege</a><a href="#wlan">WLAN</a>');
-  document.querySelector('nav').insertAdjacentHTML('beforeend', `<button data-a="lang" data-v="${NAT.lang === 'en' ? 'de' : 'en'}" class="lang">${NAT.lang === 'en' ? 'Deutsch' : 'English'}</button>`);
+  document.querySelector('nav').insertAdjacentHTML('beforeend', `<button data-a="more" id="more" class="lang"></button><button data-a="lang" data-v="${NAT.lang === 'en' ? 'de' : 'en'}" class="lang">${NAT.lang === 'en' ? 'Deutsch' : 'English'}</button>`);
+  simpleUI();
   if (NAT.own) document.querySelector('header').insertAdjacentHTML('afterend', `<p class="box bad" style="margin:0;border-radius:0"><b>Der Assistent läuft gerade von ${esc(NAT.own)}:, einer Karte oder einem Stick.</b> Dieses Laufwerk bietet er deshalb nicht an. Kopiere den ganzen Ordner auf die Festplatte und starte ihn dort.</p>`);
   checkUpdates().then(() => { if (!working && (comps.some(c => c.new) || self?.new || view() === 'hilfe')) render(); });
   setInterval(() => { if (!working && ($('drv') || $('src')) && ![$('drv'), $('src')].includes(document.activeElement) && !document.hidden) loadDrives(); }, 3000);

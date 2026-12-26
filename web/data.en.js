@@ -437,3 +437,18 @@ const SEE = {
     ['space', 'Error #04 or #06', { help: 'Error #04: No space / Error #06' }], ['info5', 'Information #05', { help: 'Information #05: No title database' }], ['info17', 'Information #17', { help: 'Information #17: Duplicate NAND backup' }],
     ['err18', 'Error #18', { help: 'Error #18: MSET9 detected' }], ['err22', 'Error #22 or #23', { help: 'Error #22 / Information #23: finalize.romfs' }]],
 };
+/* Was sich geändert hat, neueste Version zuerst. Das Programm zeigt es nach einem Update. */
+const NEWS = {
+  '1.1.1': [
+    '**Repartition cards:** The assistant now fixes SD cards with a wrong partition layout itself while formatting.',
+    '**Simple mode:** A button in the top menu hides everything you don\'t need for modding.',
+    '**News:** After each update you see here what is new.',
+    '**Report a problem:** The link to GitHub already fills in model, version and step for you.',
+  ],
+  '1.1.0': [
+    '**Rescue:** Help when the console no longer boots.',
+    '**Saves, screenshots and themes:** back up, view and add them from the computer, also over Wi-Fi.',
+    '**Play online:** prepares the card for Pretendo.',
+    '**Homebrew:** shows outdated programs on the card.',
+  ],
+};

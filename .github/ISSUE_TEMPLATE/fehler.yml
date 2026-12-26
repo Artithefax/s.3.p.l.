@@ -1,0 +1,51 @@
+name: "🐞 Problem melden / Report a problem"
+description: "Etwas klappt nicht. / Something does not work."
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Deutsch oder Englisch, beides ist gut.** Klickst du im Programm auf „Fehlerbericht erstellen“ und dann auf den Link, sind die oberen Felder schon ausgefüllt.
+        **German or English, both are fine.** If you click *Create error report* in the program and then the link, the first fields are already filled in.
+
+        ⚠️ Alles hier ist öffentlich. Keine Seriennummern, keine Sicherungen und keine Dateien wie `movable.sed` hochladen.
+        ⚠️ Everything here is public. Do not upload serial numbers, backups or files like `movable.sed`.
+  - type: input
+    id: modell
+    attributes:
+      label: "Modell / Model"
+      placeholder: "New 3DS XL"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: "Systemversion / System version"
+      description: "Steht in den Systemeinstellungen unten rechts. / Shown at the bottom right of System Settings."
+      placeholder: "11.17.0-50E"
+    validations:
+      required: true
+  - type: input
+    id: programm
+    attributes:
+      label: "Version von S.3.P.L. / S.3.P.L. version"
+      placeholder: "1.1.1"
+    validations:
+      required: true
+  - type: input
+    id: schritt
+    attributes:
+      label: "Schritt oder Seite im Programm / Step or page in the program"
+      placeholder: "SD-Karte formatieren / Format SD card"
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Was ist passiert? / What happened?"
+      description: "Was hast du gemacht, und welche Meldung kam? Bildschirmfotos helfen. / What did you do, and which message appeared? Screenshots help."
+    validations:
+      required: true
+  - type: textarea
+    id: bericht
+    attributes:
+      label: "Fehlerbericht / Error report"
+      description: "Ziehe die Datei hier hinein, die „Fehlerbericht erstellen“ gespeichert hat (Seite Hilfe). Schau vorher kurz hinein. / Drag in the file that *Create error report* saved (Help page). Have a quick look at it first."

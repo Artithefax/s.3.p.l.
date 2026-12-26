@@ -122,20 +122,23 @@ async function loadDrives() {
 }
 const note = t => { if (!NAT) return; S.log = [...(S.log || []), `${new Date().toLocaleTimeString('en-GB')} [${view() === 'anleitung' ? S.s === 'go' ? S.i : S.s : view()}] ${t}`].slice(-40); save(); };
 const say = (id, ok, t) => { note((ok ? 'OK: ' : 'ERROR: ') + t);  if ($(id)) $(id).innerHTML = `<p class="box ${ok ? '' : 'bad'}" style="margin-top:12px">${ok ? '' : '<b>That did not work.</b> '}${esc(t)}</p>${ok ? '' : '<p style="margin-top:8px"><button data-a="report">Create error report</button></p>'}`; };
+/* Füllt das Formular auf GitHub vor (.github/ISSUE_TEMPLATE/fehler.yml). Nichts davon ist persönlich. */
+const issueUrl = c => `${REPO}/issues/new?` + new URLSearchParams({ template: 'fehler.yml', modell: { old: 'Old 3DS / 2DS', new: 'New 3DS / New 2DS' }[S.model] || '', system: S.ver || '', programm: NAT.version, schritt: [c?.method || S.flow, S.s === 'go' ? S.i : S.s].filter(Boolean).join(', ') });
 /* Formatierer: Das Programm prüft die Karte selbst noch einmal, bevor es etwas löscht. */
 let fc = [], fsel = '';
 const fmtBox = () => `<div class="row" style="margin-top:12px"><label for="fdrv" class="meta">SD card</label><select id="fdrv">${fmtOpts()}</select><button data-a="fmtload">Refresh</button></div><div id="finfo">${fmtInfo()}</div><div id="fout" role="status"></div>`;
 const fmtOpts = () => fc.length ? '<option value="">Please choose</option>' + fc.map(d => `<option value="${d.letter}"${d.letter === fsel ? ' selected' : ''}>${esc(`${d.letter}: ${d.label || 'No name'}, ${gb(d.total)}`)}</option>`).join('') : '<option value="">No card found</option>';
-const fits = d => d.ok && d.fs === 'FAT32' && d.mark !== false;
+const fits = d => d.ok && !d.clean && d.fs === 'FAT32' && d.mark !== false;
 function fmtInfo() {
   const d = fc.find(x => x.letter === fsel);
   if (!d) return `<p style="margin-top:12px">${fc.length ? 'Choose the new card.' : 'Insert the card and click Refresh. Hard drives are never shown here.'}</p>`;
   const head = `<dl class="two" style="margin:14px 0"><div><dt>Drive</dt><dd>${esc(d.letter)}: ${esc(d.label || 'no name')}</dd></div><div><dt>Size</dt><dd>${gb(d.total)}</dd></div><div><dt>Device</dt><dd>${esc(d.model || 'unknown')}</dd></div><div><dt>Format</dt><dd>${esc(d.fs || 'not formatted')}</dd></div></dl>`;
-  if (!d.ok) return head + `<p class="bad box"><b>Not possible.</b> ${esc(d.why)}${d.clean ? ' <a href="https://wiki.hacks.guide/wiki/SD_Clean/Windows">Open SD Clean</a>' : ''}</p>`;
-  return head + (fits(d) ? '<p><b>This card is already formatted as FAT32.</b> You can continue without formatting it.</p>' : d.fs === 'FAT32' ? '<p><b>This card has FAT32 but is not marked as such.</b> Format it here once so that the console recognizes it reliably.</p>' : '')
+  if (!d.ok) return head + `<p class="bad box"><b>Not possible.</b> ${esc(d.why)}</p>`;
+  return head + (d.clean ? `<div class="box"><b>This card is partitioned the wrong way.</b> The console needs a single partition with MBR. Formatting repartitions the whole card and erases everything on it.${d.also.length ? ` <b>This also affects ${d.also.map(l => esc(l) + ':').join(', ')}</b>, because it is on the same card.` : ''}</div>` : '')
+    + (fits(d) ? '<p><b>This card is already formatted as FAT32.</b> You can continue without formatting it.</p>' : d.fs === 'FAT32' && !d.clean ? '<p><b>This card has FAT32 but is not marked as such.</b> Format it here once so that the console recognizes it reliably.</p>' : '')
     + (d.total > 2e11 ? '<p>Cards of 200 GB and more work, but can cause problems with DS and GBA games and themes. 128 GB at most is recommended.</p>' : '')
     + (d.count ? `<p class="bad box" style="margin-top:12px"><b>The card is not empty.</b> Everything will be erased, for example: ${d.files.map(esc).join(', ')}${d.count > d.files.length ? ` and ${d.count - d.files.length} more` : ''}</p>` : '<p style="margin-top:12px">No files are visible on the card.</p>')
-    + `<label for="ftyp" style="display:block;margin:14px 0 6px">To confirm, type the drive letter <b>${esc(d.letter)}</b> </label><div class="row"><input type="text" id="ftyp" maxlength="2" autocomplete="off" style="width:90px"><button class="go" data-a="fmt" disabled>${esc(d.letter)}: erase and format</button></div>`;
+    + `<label for="ftyp" style="display:block;margin:14px 0 6px">To confirm, type the drive letter <b>${esc(d.letter)}</b> </label><div class="row"><input type="text" id="ftyp" maxlength="2" autocomplete="off" style="width:90px"><button class="go" data-a="fmt" disabled>${d.clean ? 'Erase and repartition the whole card' : `${esc(d.letter)}: erase and format`}</button></div>`;
 }
 async function loadFmt() {
   try { fc = await api('fmt'); } catch { fc = []; }
@@ -230,6 +233,12 @@ async function showFix(code) {
 let updOff = false, updMsg = '';
 const updBanner = () => { if (NAT && self?.new && !updOff) return `<div class="box" style="margin-bottom:22px"><b>New version of the assistant: ${esc(self.latest.replace(/^v/, ''))}</b><div class="row" style="margin-top:12px"><button class="go" data-a="selfupd">Update now</button><button data-a="updoff">Later</button></div><div id="uout" role="status"></div></div>`; const n = comps.filter(c => c.new); return NAT && n.length && !updOff ? `<div class="box" style="margin-bottom:22px"><b>Newer version available:</b> ${n.map(c => esc(`${c.name} ${c.latest.replace(/^v/, '')}`)).join(', ')}<div class="row" style="margin-top:12px"><button class="go" data-a="upd">Download now</button><button data-a="updoff">Later</button></div><div id="uout" role="status"></div></div>` : ''; };
 const updList = () => `<h3>Included programs</h3><dl class="two">${comps.map(c => `<div><dt>${esc(c.name)}</dt><dd>${esc(c.version.replace(/^v/, ''))}${c.new ? `, new: ${esc(c.latest.replace(/^v/, ''))}` : c.latest ? ', up to date' : ''}${c.own ? ` <button data-a="updreset" data-v="${c.key}">Use included version</button>` : ''}</dd></div>`).join('')}</dl><div class="row" style="margin-top:12px"><button data-a="updcheck">Check for updates</button><button data-a="report">Create error report</button></div><p id="umsg" class="meta" role="status">${esc(updMsg)}</p>`;
+/* Neuigkeiten erscheinen einmal nach einem Update. Wer neu anfängt, sieht sie nur unter Hilfe. */
+const newsItems = v => `<ul>${NEWS[v].map(x => `<li>${md(x)}</li>`).join('')}</ul>`;
+const newsBanner = () => NAT && ROOT.seen !== NAT.version && NEWS[NAT.version] ? `<div class="box" id="news" style="margin-bottom:22px"><h3>New in version ${esc(NAT.version)}</h3>${newsItems(NAT.version)}<div class="row" style="margin-top:12px"><button class="go" data-a="newsok">Got it</button></div></div>` : '';
+const newsList = () => `<details><summary>What's new?</summary><div>${Object.keys(NEWS).map(v => `<h3>Version ${v}</h3>${newsItems(v)}`).join('')}</div></details>`;
+/* Einfacher Modus: Nur was man zum Modden braucht. Wer neu anfängt, startet damit. */
+const simpleUI = () => { document.documentElement.classList.toggle('simple', !!ROOT.simple); $('more').textContent = ROOT.simple ? 'All features' : 'Simple mode'; };
 async function checkUpdates() {
   try { comps = await api('versions'); comps = await api('updates'); } catch {}
   try { self = await api('self'); } catch {}
@@ -294,7 +303,7 @@ const folderBtn = dir => { const p = document.createElement('p'); p.style.margin
 const shotTile = (s, i) => `<figure><button data-a="shotbig" data-v="${i}" aria-label="Enlarge image" id="sh${i}">${s.img ? `<img src="${s.img}" alt="">` : `<span class="meta">${s.err ? 'Not readable' : 'Loading …'}</span>`}</button><label><input type="checkbox" class="tick" data-shot="${i}"${shotPick.has(s.name) ? ' checked' : ''}><span>${esc(shotName(s.name))}</span></label></figure>`;
 const shotName = n => { const m = n.match(/(\d{4})-(\d\d)-(\d\d)[_ ](\d\d)-(\d\d)/); return m ? `${m[3]}.${m[2]}.${m[1]}, ${m[4]}:${m[5]}` : n; };
 const shotView = () => !shots ? '' : !shots.length ? '<p>There are no screenshots on the card yet. Open the Rosalina menu in a game and choose “Take screenshot”.</p>'
-  : `<div class="row"><button class="go" data-a="shotsave" data-v="all">Save all (${shots.length})</button><button data-a="shotsave" data-v="pick" id="shp"${shotPick.size ? '' : ' disabled'}>Save selected</button><label class="row"><input type="checkbox" class="tick" id="split"${split ? ' checked' : ''}><span>Save both screens separately</span></label></div><div class="gal">${shots.slice(0, shotN).map(shotTile).join('')}</div>${shots.length > shotN ? `<div class="row"><button data-a="shotmore">Show more</button><span class="meta">${shotN} by ${shots.length}</span></div>` : ''}`;
+  : `<div class="row"><button class="go" data-a="shotsave" data-v="all">Save all (${shots.length})</button><button data-a="shotsave" data-v="pick" id="shp"${shotPick.size ? '' : ' disabled'}>Save selected</button><label class="row"><input type="checkbox" class="tick" id="split"${split ? ' checked' : ''}><span>Save both screens separately</span></label></div><div class="gal">${shots.slice(0, shotN).map(shotTile).join('')}</div>${shots.length > shotN ? `<div class="row"><button data-a="shotmore">Show more</button><span class="meta">${shotN} of ${shots.length}</span></div>` : ''}`;
 function drawShots(D) {
   if (!$('shots')) return;
   $('shots').innerHTML = shotView(); if (!shots) return;
@@ -305,7 +314,7 @@ function drawShots(D) {
   });
 }
 /* Designs */
-const dCard = (d, i) => `<div class="box" id="ds${i}"><div class="dprev">${d.img ? `<button data-a="dbig" data-v="${i}" aria-label="Enlarge image"><img src="${esc(d.img)}" alt=""></button>` : `<span class="meta">${d.ok ? 'No preview' : d.err ? esc(d.err) : 'Loading …'}</span>`}</div><h3>${esc(d.name)}</h3><p class="meta">${[d.author && `by ${esc(d.author)}`, d.music ? 'with music' : '', d.size ? wsize(d.size) : ''].filter(Boolean).join(', ')}</p>${d.desc && d.desc !== d.name ? `<p>${esc(d.desc)}</p>` : ''}<div class="row" style="margin-top:10px">${b2('ddel', i, 'Delete')}</div></div>`;
+const dCard = (d, i) => `<div class="box" id="ds${i}"><div class="dprev">${d.img ? `<button data-a="dbig" data-v="${i}" aria-label="Enlarge image"><img src="${esc(d.img)}" alt=""></button>` : `<span class="meta">${d.ok ? 'No preview' : d.err ? esc(d.err) : 'Loading …'}</span>`}</div><h3>${esc(d.name)}</h3><p class="meta">${[d.author && `of ${esc(d.author)}`, d.music ? 'with music' : '', d.size ? wsize(d.size) : ''].filter(Boolean).join(', ')}</p>${d.desc && d.desc !== d.name ? `<p>${esc(d.desc)}</p>` : ''}<div class="row" style="margin-top:10px">${b2('ddel', i, 'Delete')}</div></div>`;
 const dView = () => !designs ? '' : !designs.length ? '<p>There are no themes or splash screens on the card yet.</p>' : [['theme', 'Themes'], ['splash', 'Splash screens']].map(([k, t]) => designs.some(d => d.kind === k) ? `<h3>${t}</h3><div class="gal wide">${designs.map((d, i) => d.kind === k ? dCard(d, i) : '').join('')}</div>` : '').join('');
 function drawDesigns(D) {
   if (!$('designs')) return;
@@ -441,7 +450,7 @@ async function watchJob(warn) {
     if (!j.run) { if (j.err) throw new Error(j.err); return j; }
     if ($('nout') && j.total) {
       if (!$('jbar')) $('nout').innerHTML = '<p style="margin-top:12px"><progress id="jbar" max="100" style="width:100%"></progress></p><p id="jtxt" class="meta"></p><p><button id="jstop">Cancel</button></p>';
-      $('jbar').value = pc; $('jtxt').innerHTML = `${pc} %, ${gb(j.done)} by ${gb(j.total)}. ${warn}${eta(j.done, j.total)}`;
+      $('jbar').value = pc; $('jtxt').innerHTML = `${pc} %, ${gb(j.done)} of ${gb(j.total)}. ${warn}${eta(j.done, j.total)}`;
       $('jstop').onclick = () => { $('jstop').disabled = true; api('stop', {}); };
     }
   }
@@ -494,7 +503,7 @@ async function wlSend(l) { // l = [{ f, rel }]
   try {
     for (const [i, e] of l.entries()) {
       if (stop) throw new Error('Cancelled. Files already copied stay on the card.');
-      const show = n => { const d = done + Math.min(n, e.f.size); $('jbar').value = Math.min(99, d / total * 100); $('jtxt').innerHTML = `File ${i + 1} by ${l.length}, ${wsize(d)} by ${wsize(total)}: ${esc(e.rel)}${eta(d, total)}`; };
+      const show = n => { const d = done + Math.min(n, e.f.size); $('jbar').value = Math.min(99, d / total * 100); $('jtxt').innerHTML = `File ${i + 1} of ${l.length}, ${wsize(d)} of ${wsize(total)}: ${esc(e.rel)}${eta(d, total)}`; };
       show(0); await wlPut(e.f, e.rel, dir, show, y => { x = y; }); done += e.f.size;
     }
   } catch (e) { e.part = true; throw e; }
@@ -534,7 +543,9 @@ const con = () => ROOT.items.find(x => x.id === ROOT.cur) || ROOT.items[0];
 const conName = id => ROOT?.items.find(x => x.id === id)?.name;
 const useCon = id => { ROOT.cur = id; S = { ...blank(), ...con().state, os: 'win' }; };
 if (NAT) {
+  const fresh = !NAT.state;
   ROOT = NAT.state?.v === 2 && NAT.state.items?.length ? NAT.state : { v: 2, cur: 'k1', items: [{ id: 'k1', name: 'My 3DS', state: NAT.state || blank() }] };
+  if (fresh) { ROOT.simple = true; ROOT.seen = NAT.version; }
   useCon(con().id);
 }
 useLook(NAT ? ROOT.look : S.look);
@@ -715,10 +726,11 @@ function card(plan) {
   if (c.end) return `<h2>${c.t}</h2><p>Custom firmware is fully set up. These programs are now on your console:</p>
     <dl class="two">${APPS.map(a => `<div><dt>${a[0]}</dt><dd>${a[1]}</dd></div>`).join('')}</dl>
     <p class="box">${md('Keep the backup from `/gm9/backups/` safe. You will find ideas for getting started in the [wiki](https://wiki.hacks.guide/wiki/3DS:Things_to_do). Online play works again through [Pretendo](https://pretendo.network/docs/install/3ds), but not with every game yet.')}</p>
+    ${NAT && ROOT.simple ? '<div class="box"><b>There is more.</b> For example, install homebrew, back up saves, view screenshots and send files over Wi-Fi.<div class="row" style="margin-top:12px"><button class="go" data-a="simple" data-v="">Show all features</button></div></div>' : ''}
     <div class="foot"><button data-a="prev">Back</button>${NAT ? '<button data-a="conadd">Set up another console</button>' : '<button data-a="reset">Set up a new console</button>'}<a href="#tasten" style="margin-left:auto">View important buttons</a></div>`;
   const all = c.steps.every((_, k) => S.ticks[c.id + ':' + k]);
   const ch = plan.chapters[c.ch], n = ch.cards.filter(x => !x.end).length;
-  return `<div><p class="meta">${ch.name}, step ${ch.cards.findIndex(x => x.id === c.id) + 1} by ${n}</p><h2 tabindex="-1" id="ct">${c.t}</h2></div>
+  return `<div><p class="meta">${ch.name}, step ${ch.cards.findIndex(x => x.id === c.id) + 1} of ${n}</p><h2 tabindex="-1" id="ct">${c.t}</h2></div>
   ${c.warn ? `<p class="box bad"><b>Caution.</b> ${md(c.warn)}</p>` : ''}
   ${nativeBox(c)}
   ${c.dl?.length ? `${NAT && COPY[c.check] ? '<details><summary>Download it yourself instead</summary><div>' : '<div><h3>Download</h3>'}<div class="dl">${c.dl.map(d => { const [t, u, s] = typeof d === 'string' ? DL[d] : d; return `<a href="${esc(u)}">${esc(t)}<span>${md(s)}</span></a>`; }).join('')}</div>${NAT && COPY[c.check] ? '</div></details>' : '</div>'}` : ''}
@@ -809,7 +821,7 @@ const VIEWS = {
   hilfe() {
     return `<h2>Which message do you see?</h2><input type="search" id="hs" aria-label="Search error message" placeholder="Message or error code, e.g. 032-0420" value="${esc(hq)}"><div id="hl">${helpHits()}</div>
     <p class="box">${md('Not listed? The [official troubleshooting page](' + G + 'troubleshooting) has more detail. On [Discord at Nintendo Homebrew](' + DISCORD + ') people help you personally.')}</p>
-    <p class="meta">Menu names may differ slightly on your console. If in doubt, go by the position in the pictures.</p>${NAT ? updList() + '<details id="lic"><summary>Included programs and licenses</summary><div><pre id="lict" style="white-space:pre-wrap;font-size:13px">Loading …</pre></div></details>' : ''}`;
+    <p class="meta">Menu names may differ slightly on your console. If in doubt, go by the position in the pictures.</p>${NAT ? updList() + newsList() + '<details id="lic"><summary>Included programs and licenses</summary><div><pre id="lict" style="white-space:pre-wrap;font-size:13px">Loading …</pre></div></details>' : ''}`;
   },
   wlan() { return `<h2>Wi-Fi</h2><p>Exchange files directly with your 3DS. The SD card stays in the console.</p>${wl ? wlView() : wlForm()}`; },
   pflege() {
@@ -826,6 +838,7 @@ const VIEWS = {
       <div><h3>Brightness</h3><div class="row">${opt('m', 'auto', 'Same as Windows or browser')}${opt('m', 'light', 'Light')}${opt('m', 'dark', 'Dark')}</div></div>
       <div><h3>Contrast</h3><div class="row">${opt('k', 'soft', 'Soft')}${opt('k', 'normal', 'Normal')}${opt('k', 'high', 'High')}</div></div>
       <p class="meta">Text stays readable with every color. The assistant adjusts brightness and text color for that. Buttons you need to press always light up in a color that stands out from the console.</p>
+      ${NAT ? `<div><h3>Menu</h3><div class="row"><button data-a="simple" data-v="1" class="opt" aria-pressed="${!!ROOT.simple}">Simple</button><button data-a="simple" data-v="" class="opt" aria-pressed="${!ROOT.simple}">All features</button></div><p class="meta" style="margin-top:8px">Simple only shows what you need for modding.</p></div>` : ''}
       <div class="row"><button data-a="look0">Reset everything</button></div></div></div>`;
   },
   tasten() {
@@ -855,7 +868,7 @@ function render(top) {
     if ($('fdrv')) loadFmt();
     loadPicks(); if (v === 'pflege') loadPflege();
     $('cname').textContent = ROOT.items.length > 1 ? con().name : '';
-    const u = updBanner(); if (u) $('work').insertAdjacentHTML('afterbegin', u);
+    const u = updBanner() || newsBanner(); if (u) $('work').insertAdjacentHTML('afterbegin', u);
     if (S.fix && $('nfix')) $('nfix').innerHTML = '<p style="margin-top:12px">The profile repair is not finished yet. <button class="go" data-a="fix">Continue</button></p>';
   }
   if (top) { scrollTo(0, 0); $('ct')?.focus({ preventScroll: true }); }
@@ -863,7 +876,7 @@ function render(top) {
 function track() {
   $('track').hidden = !plan; if (!plan) return;
   const cur = plan.cards.find(c => c.id === S.i)?.ch;
-  $('track').innerHTML = plan.chapters.map((h, k) => { const a = h.cards.filter(x => !x.end), d = a.filter(x => S.done[x.id]).length; return `<button data-a="jump" data-v="${h.cards[0].id}"${k === cur ? ' aria-current="step"' : ''}><i><b style="width:${d / a.length * 100}%"></b></i>${h.name}, ${d} by ${a.length}</button>`; }).join('');
+  $('track').innerHTML = plan.chapters.map((h, k) => { const a = h.cards.filter(x => !x.end), d = a.filter(x => S.done[x.id]).length; return `<button data-a="jump" data-v="${h.cards[0].id}"${k === cur ? ' aria-current="step"' : ''}><i><b style="width:${d / a.length * 100}%"></b></i>${h.name}, ${d} of ${a.length}</button>`; }).join('');
 }
 const bigPic = u => { $('dimg').src = u; $('dimg').alt = 'Screenshot, enlarged'; $('dlg').showModal(); };
 let many = null;
@@ -910,7 +923,7 @@ const ACT = {
     const d = fc.find(x => x.letter === fsel), typed = $('ftyp').value; if (!d) return;
     b.disabled = $('ftyp').disabled = $('fdrv').disabled = true;
     $('fout').innerHTML = '<p style="margin-top:12px">Windows now asks for your permission. After that it usually takes less than a minute. Do not pull out the card …</p>';
-    let ok = false, t = `Done. ${d.letter}: is now empty and formatted as FAT32.`;
+    let ok = false, t = d.clean ? 'Done. The card is now empty, partitioned correctly and formatted as FAT32.' : `Done. ${d.letter}: is now empty and formatted as FAT32.`;
     try { await api('fmt', { D: d.letter, Sig: d.sig, Typed: typed }); ok = true; } catch (e) { t = e.message; }
     if ($('fdrv')) $('fdrv').disabled = false;
     await loadFmt(); await loadDrives(); say('fout', ok, t);
@@ -955,9 +968,10 @@ const ACT = {
     b.disabled = true;
     const c = ctx(), text = [`Model: ${S.model || '-'}`, `Version: ${S.ver || '-'}`, `SD card: ${S.card || '-'}`, `Method: ${c?.method || S.flow || '-'}`, `Step: ${S.s === 'go' ? S.i : S.s}`, `Done: ${Object.keys(S.done).join(', ') || '-'}`, '', 'Messages', ...(S.log || ['-'])].join('\n');
     const p = document.createElement('p'); p.className = 'meta'; p.setAttribute('role', 'status');
-    try { p.innerHTML = `Saved: ${esc(await api('report', { Text: text }))}<br>Need help? <a href="${REPO}/issues/new">Report the problem on GitHub</a> and attach the file. Anyone can read it there, so have a quick look at it first.`; } catch (e) { p.textContent = e.message; }
+    try { p.innerHTML = `Saved: ${esc(await api('report', { Text: text }))}<br>Need help? <a href="${esc(issueUrl(c))}">Report the problem on GitHub</a> and attach the file. Anyone can read it there, so have a quick look at it first.`; } catch (e) { p.textContent = e.message; }
     b.closest('p, .row').after(p); b.disabled = false;
   },
+  more: () => ACT.simple(ROOT.simple ? '' : '1'),
   updoff: () => { updOff = true; render(); },
   updcheck: async (_, b) => { b.disabled = true; $('umsg').textContent = 'Searching …'; updOff = false; await checkUpdates(); render(); },
   updreset: async key => { try { await api('update', { Key: key, Reset: true }); } catch {} await checkUpdates(); render(); },
@@ -1041,10 +1055,12 @@ const ACT = {
       if (!j.run) { if (j.err) throw new Error(j.err); wl.pick.clear(); api('ftp/show', {}).catch(() => {}); return j.msg; }
       if (!j.total) continue;
       if (!$('jbar')) { wlBar(); $('jstop').onclick = () => { $('jstop').disabled = true; api('stop', {}); }; }
-      $('jbar').value = Math.min(99, j.done / j.total * 100); $('jtxt').innerHTML = `${wsize(j.done)} by ${wsize(j.total)}: ${esc(j.file)}${eta(j.done, j.total)}`;
+      $('jbar').value = Math.min(99, j.done / j.total * 100); $('jtxt').innerHTML = `${wsize(j.done)} of ${wsize(j.total)}: ${esc(j.file)}${eta(j.done, j.total)}`;
     }
   }),
   look: (v, b) => { const k = b.dataset.k; setLook({ [k]: v }); save(); render(); document.querySelector(`[data-a=look][data-k="${k}"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
+  simple: v => { ROOT.simple = !!v; save(); simpleUI(); render(); },
+  newsok: () => { ROOT.seen = NAT.version; save(); render(); },
   look0: () => { useLook(); if (NAT) delete ROOT.look; else delete S.look; save(); render(); },
   lang: async v => { save(); await chain; await api('lang', { Lang: v }); location.reload(); },
   selfupd: async (_, b) => { b.disabled = true; $('uout').innerHTML = '<p style="margin-top:12px">Downloading the new version. The assistant then restarts …</p>'; try { await api('self', {}); } catch (e) { b.disabled = false; say('uout', false, e.message); } },
@@ -1108,7 +1124,8 @@ sync();
 if (NAT) { // eingesteckte Karten erscheinen von selbst
   document.querySelector('nav a[href="#sd-check"]').textContent = 'SD card';
   document.querySelector('nav a[href="#hilfe"]').insertAdjacentHTML('beforebegin', '<a href="#pflege">Care</a><a href="#wlan">Wi-Fi</a>');
-  document.querySelector('nav').insertAdjacentHTML('beforeend', `<button data-a="lang" data-v="${NAT.lang === 'en' ? 'de' : 'en'}" class="lang">${NAT.lang === 'en' ? 'Deutsch' : 'English'}</button>`);
+  document.querySelector('nav').insertAdjacentHTML('beforeend', `<button data-a="more" id="more" class="lang"></button><button data-a="lang" data-v="${NAT.lang === 'en' ? 'de' : 'en'}" class="lang">${NAT.lang === 'en' ? 'Deutsch' : 'English'}</button>`);
+  simpleUI();
   if (NAT.own) document.querySelector('header').insertAdjacentHTML('afterend', `<p class="box bad" style="margin:0;border-radius:0"><b>The assistant is running from ${esc(NAT.own)}:, a card or a USB stick.</b> So it does not offer this drive. Copy the whole folder to the hard drive and start it there.</p>`);
   checkUpdates().then(() => { if (!working && (comps.some(c => c.new) || self?.new || view() === 'hilfe')) render(); });
   setInterval(() => { if (!working && ($('drv') || $('src')) && ![$('drv'), $('src')].includes(document.activeElement) && !document.hidden) loadDrives(); }, 3000);

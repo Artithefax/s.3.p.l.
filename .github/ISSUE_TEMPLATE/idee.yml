@@ -1,0 +1,11 @@
+name: "💡 Idee vorschlagen / Suggest an idea"
+description: "Was fehlt dir im Programm? / What is missing in the program?"
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idee
+    attributes:
+      label: "Deine Idee / Your idea"
+      description: "Was möchtest du tun, und wie sollte das Programm dabei helfen? / What do you want to do, and how should the program help?"
+    validations:
+      required: true
