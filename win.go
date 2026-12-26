@@ -151,6 +151,7 @@ func recycle(p string) error {
 
 // restart startet die neue Fassung und beendet diese kurz darauf.
 func restart(exe string) error {
+	windows.CloseHandle(only1) // sonst hält sich die neue Fassung für einen Doppelstart
 	if err := windows.ShellExecute(0, u16("open"), u16(exe), nil, u16(filepath.Dir(exe)), windows.SW_SHOWNORMAL); err != nil {
 		return err
 	}
@@ -257,6 +258,9 @@ func main() {
 	if exe, err := os.Executable(); err == nil {
 		dropOld(exe)
 	}
+	if !firstStart() {
+		return
+	}
 	url, err := serve()
 	if err != nil {
 		msg(sf("Das Programm konnte nicht starten: %v", err))
@@ -275,6 +279,7 @@ func main() {
 		}); w != nil {
 			defer w.Destroy()
 			w.SetSize(480, 560, webview2.HintMin)
+			guardClose(uintptr(w.Window()))
 			w.Navigate(url)
 			w.Run()
 			return

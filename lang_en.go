@@ -176,4 +176,9 @@ var english = map[string]string{
 	"unbekannte Größe":                                                                            "unknown size",
 	"Die Datei „%s“ ließ sich nicht herunterladen. Bist du online?":                               "The file “%s” could not be downloaded. Are you online?",
 	"Die heruntergeladene Datei „%s“ sieht anders aus als erwartet. Es wurde nichts kopiert.":     "The downloaded file “%s” looks different than expected. Nothing was copied.",
+	"ließ sich nicht vollständig zurücklesen":                                                     "could not be read back completely",
+	"S.3.P.L. läuft schon.":                                                                       "S.3.P.L. is already running.",
+	"Es wird noch etwas kopiert oder geprüft.":                                                    "Something is still being copied or checked.",
+	"Es wird noch etwas kopiert oder geprüft.\n\nWirklich abbrechen und schließen?":               "Something is still being copied or checked.\n\nReally cancel and close?",
+	"Die neue Fassung trägt keine gültige Unterschrift. Es wurde nichts verändert.":               "The new version has no valid signature. Nothing was changed.",
 }

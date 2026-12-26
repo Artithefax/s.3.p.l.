@@ -5,6 +5,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"embed"
@@ -322,8 +323,8 @@ func writeItems(root string, its []item) error {
 			err = e
 		}
 		if err == nil {
-			var back []byte
-			if back, err = os.ReadFile(tmp); err == nil && sha256.Sum256(back) != sha256.Sum256(i.data) {
+			var back string
+			if back, err = hashCard(context.Background(), tmp, int64(len(i.data))); err == nil && back != hashOf(i.data) {
 				err = errf("%s kam beschädigt auf der Karte an. Prüfe die SD-Karte.", i.name)
 			}
 		}
@@ -581,6 +582,7 @@ func serve() (string, error) {
 			return nil, errBusy
 		}
 		defer copyLock.Unlock()
+		defer awake()()
 		for _, c := range fmtCards() {
 			if c.Letter == q.D && c.Sig == q.Sig {
 				if !c.OK {
@@ -638,6 +640,7 @@ func serve() (string, error) {
 				return nil, errBusy
 			}
 			defer copyLock.Unlock()
+			defer awake()()
 			d, err := findDrive(q.D)
 			if err != nil {
 				return nil, err

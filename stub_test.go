@@ -42,3 +42,5 @@ func recycle(p string) error { return os.RemoveAll(p) }
 func restart(string) error   { return nil }
 
 func downloads() (string, error) { return filepath.Join(tDest, "Downloads"), nil }
+
+func awake() func() { return func() {} }

@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -134,7 +136,13 @@ func TestSelfUpdate(t *testing.T) {
 	selfRepo = ""
 	neu, rom := []byte("MZneu"), []byte("romfs neu")
 	f := map[string][]byte{exeName: neu, "finalize.romfs": rom}
-	f["SHA256.txt"] = []byte("# Version 9.9.9\n" + hashOf(neu) + "  " + exeName + "\n" + hashOf(rom) + "  finalize.romfs\n" + hashOf(rom) + "  ../boese.txt\n")
+	pub, key, _ := ed25519.GenerateKey(nil)
+	defer func(k string) { selfKey = k }(selfKey)
+	selfKey = base64.StdEncoding.EncodeToString(pub)
+	sign := func(s string) []byte {
+		return []byte(s + "# Signatur " + base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(s))) + "\n")
+	}
+	f["SHA256.txt"] = sign("# Version 9.9.9\n" + hashOf(neu) + "  " + exeName + "\n" + hashOf(rom) + "  finalize.romfs\n" + hashOf(rom) + "  ../boese.txt\n")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if b, ok := f[filepath.Base(r.URL.Path)]; ok && r.URL.Path == "/o/r/download/"+filepath.Base(r.URL.Path) {
 			w.Write(b)
@@ -149,6 +157,14 @@ func TestSelfUpdate(t *testing.T) {
 		t.Fatal("ohne Ort nicht abgeschaltet")
 	}
 	rawBase, selfRepo = srv.URL+"/", "o/r"
+	good := f["SHA256.txt"]
+	for _, bad := range []string{strings.Replace(string(good), "9.9.9", "9.9.8", 1), strings.Split(string(good), "# Signatur")[0], "x" + string(good)} {
+		f["SHA256.txt"] = []byte(bad)
+		if s, err := selfCheck(); err == nil || s.New {
+			t.Fatal("falsche Unterschrift angenommen")
+		}
+	}
+	f["SHA256.txt"] = good
 	if s, err := selfCheck(); err != nil || !s.New || s.Latest != "9.9.9" {
 		t.Fatal("neue Fassung nicht erkannt", s, err)
 	}

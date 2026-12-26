@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
 	"os"
 	"path/filepath"
@@ -18,6 +20,21 @@ const exeName = "S3PL.exe"
 var reSum = regexp.MustCompile(`(?m)^([0-9a-f]{64}) [ *]([A-Za-z0-9._\-]+)\r?$`)
 
 var reVersion = regexp.MustCompile(`(?m)^# Version ([0-9]+(?:\.[0-9]+)+)\r?$`)
+
+// selfKey ist der öffentliche Teil des Schlüssels, mit dem jede SHA256.txt unterschrieben ist (werkzeug/signieren.go).
+// Wer nur das GitHub-Konto übernimmt, kann damit noch keine falsche Fassung verteilen.
+var selfKey = "xcDcu1I3OqAAGVyyzfum2oWyPAn+u9DejvqlsIFqer4="
+
+// signed prüft die Unterschrift in der letzten Zeile und liefert den Text davor.
+func signed(b []byte) ([]byte, error) {
+	text, sig, ok := bytes.Cut(b, []byte("# Signatur "))
+	key, err := base64.StdEncoding.DecodeString(selfKey)
+	raw, e := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
+	if !ok || err != nil || e != nil || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, text, raw) {
+		return nil, errors.New("Die neue Fassung trägt keine gültige Unterschrift. Es wurde nichts verändert.")
+	}
+	return text, nil
+}
 
 func selfBase() string { return rawBase + selfRepo + "/download/" }
 
@@ -40,6 +57,9 @@ func selfSums() (selfState, []byte, error) {
 	}
 	b, err := fetch(selfBase() + "SHA256.txt")
 	if err != nil {
+		return s, nil, err
+	}
+	if b, err = signed(b); err != nil {
 		return s, nil, err
 	}
 	m := reVersion.FindSubmatch(b)

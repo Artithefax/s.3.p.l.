@@ -98,7 +98,7 @@ func returnGM9(ctx context.Context, d drive, dir string) (string, error) {
 	job.Lock()
 	job.Total = bytes
 	job.Unlock()
-	if err := copyTree(ctx, b.Dir, to, todo, nil); err != nil {
+	if err := copyTree(ctx, b.Dir, to, todo, 1, nil); err != nil {
 		return "", err
 	}
 	return tr("Fertig. Die Sicherung liegt wieder in gm9/backups. Dort findet GodMode9 sie."), nil

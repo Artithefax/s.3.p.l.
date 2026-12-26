@@ -695,6 +695,7 @@ func ftpAPI(api func(string, func(*http.Request) (any, error))) {
 			return nil, err
 		}
 		defer ftp.Unlock()
+		defer awake()()
 		return true, c.put(r.Context(), p, r.Body, r.ContentLength)
 	})
 	api("POST /api/ftp/get", func(r *http.Request) (any, error) {

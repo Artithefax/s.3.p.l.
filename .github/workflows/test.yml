@@ -1,0 +1,32 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Übersetzung vollständig und eingecheckt
+        run: |
+          npm install --no-save --no-package-lock acorn
+          node sprache/mach.js web web
+          git diff --exit-code web
+      - run: go vet ./...
+      - run: GOOS=windows go vet .
+      - run: go test ./...
+      - name: Windows-Programm bauen
+        run: bash bauen.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: S3PL
+          path: S3PL.exe

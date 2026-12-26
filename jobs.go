@@ -159,37 +159,101 @@ func (counter) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// copyTree kopiert files von src nach dst und vergleicht jede Datei danach mit dem Original.
-func copyTree(ctx context.Context, src, dst string, files []srcFile, note func(rel, sum string)) error {
-	for _, f := range files {
+// hashCard liest eine frisch geschriebene Datei am Zwischenspeicher von Windows vorbei. Sonst käme die
+// Prüfung aus dem Arbeitsspeicher, und ein Fehler auf der Karte fiele nicht auf.
+func hashCard(ctx context.Context, p string, size int64) (string, error) {
+	f, err := openDirect(p)
+	if err != nil {
+		return hashFile(ctx, p) // manche Laufwerke erlauben das nicht, etwa im Netzwerk
+	}
+	defer f.Close()
+	h, buf := sha256.New(), bufs.Get().([]byte)
+	defer bufs.Put(buf)
+	for at := int64(0); at < size; {
 		if ctx.Err() != nil {
-			return errStopped
+			return "", errStopped
 		}
-		to := filepath.Join(dst, f.rel)
-		if f.dir {
-			if err := os.MkdirAll(to, 0o755); err != nil {
-				return err
-			}
-			continue
+		// Ungepuffert muss die Länge immer ein ganzer Block sein. Am Dateiende kommt weniger zurück.
+		n, err := f.ReadAt(buf, at)
+		h.Write(buf[:n])
+		if at += int64(n); at >= size {
+			break
 		}
+		if err != nil || n < len(buf) {
+			return "", errors.New("ließ sich nicht vollständig zurücklesen")
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+var bufs = sync.Pool{New: func() any { return aligned(1 << 20) }}
+
+// Bis zu dieser Größe werden Dateien nebeneinander kopiert. Bei kleinen Dateien kostet sonst
+// das Öffnen und Schließen mehr Zeit als das Kopieren.
+const smallFile = 4 << 20
+
+// copyTree kopiert files von src nach dst und vergleicht jede Datei danach mit dem Original.
+// par sagt, wie viele kleine Dateien gleichzeitig laufen dürfen. Auf SD-Karten wird nacheinander geschrieben.
+func copyTree(ctx context.Context, src, dst string, files []srcFile, par int, note func(rel, sum string)) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	sums := make([]string, len(files))
+	var wg sync.WaitGroup
+	var once sync.Once
+	var first error
+	fail := func(err error) { once.Do(func() { first = err; stop() }) }
+	slots := make(chan struct{}, par)
+	one := func(i int) {
+		f := files[i]
 		job.Lock()
 		job.File = filepath.ToSlash(f.rel)
 		job.Unlock()
-		sum, err := copyOne(ctx, filepath.Join(src, f.rel), to, f)
-		if err == nil && note != nil {
-			note(f.rel, sum)
+		sum, err := copyOne(ctx, filepath.Join(src, f.rel), filepath.Join(dst, f.rel), f, par == 1)
+		if errors.Is(err, errStopped) {
+			fail(errStopped)
+		} else if err != nil {
+			fail(errf("„%s“: %v", f.rel, err))
 		}
-		if err != nil {
-			if errors.Is(err, errStopped) {
-				return errStopped
+		sums[i] = sum
+	}
+	for i, f := range files {
+		if ctx.Err() != nil {
+			fail(errStopped)
+			break
+		}
+		if f.dir {
+			if err := os.MkdirAll(filepath.Join(dst, f.rel), 0o755); err != nil {
+				fail(err)
+				break
 			}
-			return errf("„%s“: %v", f.rel, err)
+			continue
+		}
+		if par == 1 || f.size > smallFile {
+			one(i)
+			continue
+		}
+		slots <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			one(i)
+		}()
+	}
+	wg.Wait()
+	if first != nil {
+		return first
+	}
+	if note != nil {
+		for i, f := range files {
+			if !f.dir {
+				note(f.rel, sums[i])
+			}
 		}
 	}
 	return nil
 }
 
-func copyOne(ctx context.Context, from, to string, f srcFile) (string, error) {
+func copyOne(ctx context.Context, from, to string, f srcFile, sync bool) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return "", err
 	}
@@ -202,10 +266,13 @@ func copyOne(ctx context.Context, from, to string, f srcFile) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	h := sha256.New()
-	n, err := io.CopyBuffer(io.MultiWriter(out, h, counter{}), ctxReader{ctx, in}, make([]byte, 1<<20))
-	if e := out.Sync(); err == nil {
-		err = e
+	h, buf := sha256.New(), bufs.Get().([]byte)
+	defer bufs.Put(buf)
+	n, err := io.CopyBuffer(io.MultiWriter(out, h, counter{}), struct{ io.Reader }{ctxReader{ctx, in}}, buf)
+	if sync { // sonst holt erst das Zurücklesen die Daten auf den Datenträger
+		if e := out.Sync(); err == nil {
+			err = e
+		}
 	}
 	if e := out.Close(); err == nil {
 		err = e
@@ -215,7 +282,7 @@ func copyOne(ctx context.Context, from, to string, f srcFile) (string, error) {
 	}
 	if err == nil {
 		var back string
-		if back, err = hashFile(ctx, to); err == nil && back != hex.EncodeToString(h.Sum(nil)) {
+		if back, err = hashCard(ctx, to, f.size); err == nil && back != hex.EncodeToString(h.Sum(nil)) {
 			err = errors.New("kam beschädigt an")
 		}
 	}
@@ -294,7 +361,7 @@ func saveTree(ctx context.Context, src, base, kind, label, owner string) (backup
 		return b, nil, err
 	}
 	var sums strings.Builder
-	err = copyTree(ctx, src, tmp, files, func(rel, sum string) { fmt.Fprintf(&sums, "%s *%s\n", sum, filepath.ToSlash(rel)) })
+	err = copyTree(ctx, src, tmp, files, 4, func(rel, sum string) { fmt.Fprintf(&sums, "%s *%s\n", sum, filepath.ToSlash(rel)) })
 	if err == nil {
 		err = os.WriteFile(b.Dir+".sha256", []byte(sums.String()), 0o644)
 	}
@@ -390,7 +457,7 @@ func runJob(ctx context.Context, kind string, d drive, base, owner string) (msg,
 		job.Lock()
 		job.Total = bytes
 		job.Unlock()
-		if err := copyTree(ctx, from.Dir, d.rootDir, files, nil); err != nil {
+		if err := copyTree(ctx, from.Dir, d.rootDir, files, 1, nil); err != nil {
 			return "", "", errf("%w Die Karte ist noch nicht vollständig. Formatiere sie und kopiere noch einmal.", err)
 		}
 		return sf("Fertig. %s sind auf %s: angekommen und geprüft.", human(bytes), d.Letter), "", nil
@@ -424,6 +491,31 @@ func startJob(kind, letter, base, owner string) error {
 	return nil
 }
 
+// busy sagt, ob gerade etwas läuft, das nicht abbrechen sollte.
+func busy() bool {
+	if !copyLock.TryLock() {
+		return true
+	}
+	copyLock.Unlock()
+	if !ftp.TryLock() {
+		return true
+	}
+	ftp.Unlock()
+	return false
+}
+
+// stopJob bricht ab und wartet kurz, damit halbe Dateien noch weggeräumt werden.
+func stopJob() {
+	job.Lock()
+	if job.Run {
+		job.stop()
+	}
+	job.Unlock()
+	for i := 0; i < 50 && busy(); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 // goJob lässt f im Hintergrund laufen. Fortschritt und Ergebnis stehen in job.
 func goJob(kind string, done func(), f func(ctx context.Context) (msg, dir string, err error)) {
 	ctx, stop := context.WithCancel(context.Background())
@@ -433,6 +525,7 @@ func goJob(kind string, done func(), f func(ctx context.Context) (msg, dir strin
 	job.Unlock()
 	go func() {
 		defer done()
+		defer awake()()
 		m, dir, err := f(ctx)
 		stop()
 		job.Lock()

@@ -101,6 +101,7 @@ async function api(path, body) {
   const x = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'X-Key': NAT.key }, body: body && JSON.stringify(body) });
   const j = await x.json(); if (!x.ok) throw Object.assign(new Error(j.error || 'Unknown error'), { code: j.code }); return j;
 }
+const REPO = 'https://github.com/Artithefax/s.3.p.l.';
 const COPY = { soundhax: 1, ssloth: 1, safecerthax: 1, skater: 1, mset9: 1, restore: 1, update: 1, finalize: 1 };
 let comps = []; // Versionen der mitgelieferten Programme, vom Programm gemeldet
 const ver = (k, d) => (comps.find(c => c.key === k)?.version || d).replace(/^v/, '');
@@ -316,7 +317,18 @@ async function wrapUp(D, text) {
   if (ejects(c)) await ejectNow(D, text); else say('nout', true, text);
   tick(/Do it now|Back up now|Copy to the new card/);
 }
+/* Tempo und Restzeit, gemessen über die letzte halbe Minute. */
+const left = s => s < 60 ? 'less than a minute' : s < 5400 ? `about ${Math.round(s / 60)} min` : `about ${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
+function pace() {
+  const h = [], start = Date.now();
+  return (done, total) => {
+    const n = Date.now(); h.push([n, done]); while (h.length > 2 && n - h[0][0] > 30000) h.shift();
+    const rate = (done - h[0][1]) / Math.max(1, n - h[0][0]) * 1000;
+    return n - start < 4000 || !(rate > 0) ? '' : `<br>${rate < 1e6 ? Math.round(rate / 1e3) + ' KB/s' : (rate / 1e6).toLocaleString('en-GB', { maximumFractionDigits: 1 }) + ' MB/s'},  ${left((total - done) / rate)}`;
+  };
+}
 async function runJob(kind, D, Dir) {
+  const eta = pace();
   await api('job', { Kind: kind, D: D?.letter || '', Dir, Owner: ROOT.cur });
   busyMsg('Reading files …');
   for (;;) {
@@ -325,7 +337,7 @@ async function runJob(kind, D, Dir) {
     if (!j.run) { if (j.err) throw new Error(j.err); return j; }
     if ($('nout') && j.total) {
       if (!$('jbar')) $('nout').innerHTML = '<p style="margin-top:12px"><progress id="jbar" max="100" style="width:100%"></progress></p><p id="jtxt" class="meta"></p><p><button id="jstop">Cancel</button></p>';
-      $('jbar').value = pc; $('jtxt').textContent = `${pc} %, ${gb(j.done)} of ${gb(j.total)}. Do not pull out the card.`;
+      $('jbar').value = pc; $('jtxt').innerHTML = `${pc} %, ${gb(j.done)} of ${gb(j.total)}. Do not pull out the card.${eta(j.done, j.total)}`;
       $('jstop').onclick = () => { $('jstop').disabled = true; api('stop', {}); };
     }
   }
@@ -374,12 +386,12 @@ const wlPut = (f, rel, dir, prog, hold) => new Promise((ok, no) => {
 });
 const wlBar = () => { $('nout').innerHTML = '<p style="margin-top:12px"><progress id="jbar" max="100" style="width:100%"></progress></p><p id="jtxt" class="meta"></p><p><button id="jstop">Cancel</button></p>'; };
 async function wlSend(l) { // l = [{ f, rel }]
-  const total = l.reduce((n, x) => n + x.f.size, 0) || 1, dir = wl.dir; let done = 0, x = null, stop = false;
+  const total = l.reduce((n, x) => n + x.f.size, 0) || 1, dir = wl.dir, eta = pace(); let done = 0, x = null, stop = false;
   wlBar(); $('jstop').onclick = () => { stop = true; $('jstop').disabled = true; x?.abort(); };
   try {
     for (const [i, e] of l.entries()) {
       if (stop) throw new Error('Cancelled. Files already copied stay on the card.');
-      const show = n => { const d = done + Math.min(n, e.f.size); $('jbar').value = Math.min(99, d / total * 100); $('jtxt').textContent = `File ${i + 1} of ${l.length}, ${wsize(d)} of ${wsize(total)}: ${e.rel}`; };
+      const show = n => { const d = done + Math.min(n, e.f.size); $('jbar').value = Math.min(99, d / total * 100); $('jtxt').innerHTML = `File ${i + 1} of ${l.length}, ${wsize(d)} of ${wsize(total)}: ${esc(e.rel)}${eta(d, total)}`; };
       show(0); await wlPut(e.f, e.rel, dir, show, y => { x = y; }); done += e.f.size;
     }
   } catch (e) { e.part = true; throw e; }
@@ -838,7 +850,7 @@ const ACT = {
     b.disabled = true;
     const c = ctx(), text = [`Model: ${S.model || '-'}`, `Version: ${S.ver || '-'}`, `SD card: ${S.card || '-'}`, `Method: ${c?.method || S.flow || '-'}`, `Step: ${S.s === 'go' ? S.i : S.s}`, `Done: ${Object.keys(S.done).join(', ') || '-'}`, '', 'Messages', ...(S.log || ['-'])].join('\n');
     const p = document.createElement('p'); p.className = 'meta'; p.setAttribute('role', 'status');
-    try { p.textContent = 'Saved: ' + await api('report', { Text: text }) + '. You can send this file to whoever is helping you.'; } catch (e) { p.textContent = e.message; }
+    try { p.innerHTML = `Saved: ${esc(await api('report', { Text: text }))}<br>Need help? <a href="${REPO}/issues/new">Report the problem on GitHub</a> and attach the file. Anyone can read it there, so have a quick look at it first.`; } catch (e) { p.textContent = e.message; }
     b.closest('p, .row').after(p); b.disabled = false;
   },
   updoff: () => { updOff = true; render(); },
@@ -882,13 +894,13 @@ const ACT = {
   wmk: () => { $('nout').innerHTML = '<form id="wm" class="row" style="margin-top:12px"><input type="text" id="wmn" maxlength="100" placeholder="Folder name" aria-label="Folder name" style="max-width:320px"><button class="go">Create</button></form>'; $('wmn').focus(); },
   wdel: (_, b) => { const n = [...wl.pick]; if (!sure(b, n.length === 1 ? `Really delete “${n[0]}”? This cannot be undone.` : `Delete ${n.length} items? This cannot be undone.`)) return; wlRun(async () => { busyMsg('Deleting …'); try { return await api('ftp/remove', { Dir: wl.dir, Names: n }); } finally { await wlLoad(wl.dir).catch(() => {}); } }); },
   wget: () => wlRun(async () => {
-    await api('ftp/get', { Dir: wl.dir, Names: [...wl.pick] }); busyMsg('Reading files …');
+    await api('ftp/get', { Dir: wl.dir, Names: [...wl.pick] }); busyMsg('Reading files …'); const eta = pace();
     for (;;) {
       await new Promise(r => setTimeout(r, 300)); const j = await api('job');
       if (!j.run) { if (j.err) throw new Error(j.err); wl.pick.clear(); api('ftp/show', {}).catch(() => {}); return j.msg; }
       if (!j.total) continue;
       if (!$('jbar')) { wlBar(); $('jstop').onclick = () => { $('jstop').disabled = true; api('stop', {}); }; }
-      $('jbar').value = Math.min(99, j.done / j.total * 100); $('jtxt').textContent = `${wsize(j.done)} of ${wsize(j.total)}: ${j.file}`;
+      $('jbar').value = Math.min(99, j.done / j.total * 100); $('jtxt').innerHTML = `${wsize(j.done)} of ${wsize(j.total)}: ${esc(j.file)}${eta(j.done, j.total)}`;
     }
   }),
   look: (v, b) => { const k = b.dataset.k; setLook({ [k]: v }); save(); render(); document.querySelector(`[data-a=look][data-k="${k}"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
